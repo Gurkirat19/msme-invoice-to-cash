@@ -45,5 +45,8 @@ class CorsMiddleware:
                 "Authorization, Content-Type")
             response["Access-Control-Allow-Methods"] = (
                 "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-            response["Vary"] = "Origin"
+            # Append, don't clobber an existing Vary (e.g. Authorization).
+            vary = response.get("Vary", "")
+            if "origin" not in vary.lower():
+                response["Vary"] = f"{vary}, Origin" if vary else "Origin"
         return response
