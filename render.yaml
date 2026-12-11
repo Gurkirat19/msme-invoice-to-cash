@@ -19,9 +19,9 @@ services:
       - key: WEBHOOK_SECRET
         generateValue: true
       - key: ALLOWED_HOSTS
-        value: ".onrender.com,localhost,127.0.0.1"
+        value: "msme-invoice-to-cash.onrender.com,localhost,127.0.0.1"
       - key: CSRF_TRUSTED_ORIGINS
-        value: "https://*.onrender.com,https://*.vercel.app"
+        value: "https://msme-invoice-to-cash.onrender.com,https://msme-invoice-to-cash.vercel.app"
       # CORS: defaults already allow this project's Vercel production +
       # preview domains (msme-invoice-to-cash*.vercel.app) and localhost.
       # After the Vercel domain is known, tighten by setting e.g.

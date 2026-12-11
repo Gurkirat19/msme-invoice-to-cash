@@ -20,6 +20,15 @@ animated money-flow rail, route transitions, guided walkthrough tour,
 mobile bottom nav, self-hosted fonts, respects `prefers-reduced-motion`.
 Demo data is fictional; landing numbers match the seeded demo workspace.
 
+## Admin panel & security
+
+Owner-only in-app admin at `/app/admin` (overview, members & roles with
+last-owner/self-demotion guards, audit log, system info; server-side
+owner check on `/api/admin/*`). Full security + data-loss audit:
+[docs/security-audit.md](docs/security-audit.md) — including the honest
+demo limit: free-tier SQLite is ephemeral, use Postgres + `SEED_DEMO=0`
+for real data.
+
 ## Live demo
 
 - **Frontend (Vercel):** https://msme-invoice-to-cash.vercel.app
@@ -106,7 +115,7 @@ flowchart LR
     DJ --> AG[LangGraph follow-up agent<br/>assess → compose → guardrail]
     MCP[MCP clients<br/>Claude Code / Cursor] -->|stdio JSON-RPC| MS[mcp_server.py]
     MS --> DJ
-    CI[GitHub Actions] -->|lint + 61 tests + eval gate| DJ
+    CI[GitHub Actions] -->|lint + 85 tests + eval gate| DJ
 ```
 
 ## What's inside
@@ -151,7 +160,7 @@ flowchart LR
 
 | Check | Result |
 |---|---|
-| Django test suite | **53 tests, OK** (parser, ageing, risk, reconciliation, RBAC/tenant isolation, JWT, webhook idempotency, MCP tools, web UI) |
+| Django test suite | **77 tests, OK** (parser, ageing, risk, reconciliation, RBAC/tenant isolation, JWT, webhook idempotency, MCP tools, web UI, admin panel, security/data-loss regressions) |
 | AI service + eval tests (pytest) | **8 passed** |
 | Extraction eval | **113/113 fields = 100%** on 16 gold invoices (gate: 90%) |
 | Lint | ruff clean |
