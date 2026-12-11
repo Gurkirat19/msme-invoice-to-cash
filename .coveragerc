@@ -1,0 +1,4 @@
+[run]
+source = backend/core,backend/config,extraction,ai_service,eval
+omit = */tests.py,*/test_*.py,*/migrations/*,*/management/*
+relative_files = True

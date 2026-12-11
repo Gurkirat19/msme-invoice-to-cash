@@ -115,7 +115,7 @@ flowchart LR
     DJ --> AG[LangGraph follow-up agent<br/>assess → compose → guardrail]
     MCP[MCP clients<br/>Claude Code / Cursor] -->|stdio JSON-RPC| MS[mcp_server.py]
     MS --> DJ
-    CI[GitHub Actions] -->|lint + 85 tests + eval gate| DJ
+    CI[GitHub Actions] -->|lint + 406 tests + eval gate| DJ
 ```
 
 ## What's inside
@@ -132,9 +132,10 @@ flowchart LR
   (total = taxable + taxes) route uncertain invoices to a **human review
   queue** instead of the ledger. LLM engine swaps in behind the same chain
   when a key is configured; Langfuse tracing hooks are no-op without keys.
-- **Eval harness (the centerpiece)** — 16 hand-written gold invoices,
-  113 fields scored field-by-field; CI fails below 90% accuracy. See
-  measured results below, including the honest caveat.
+- **Eval harness (the centerpiece)** — 29 hand-written gold invoices
+  (incl. deliberately known-hard messy cases), 217 fields scored
+  field-by-field; CI fails below 90% accuracy. See measured results
+  below, including the honest caveat.
 - **Reconciliation** — bank/UPI CSV import, matching by exact/part amount,
   UTR/reference containing invoice number, payer-name similarity and date
   window, each suggestion with confidence + reasons; human confirms before
@@ -160,16 +161,21 @@ flowchart LR
 
 | Check | Result |
 |---|---|
-| Django test suite | **77 tests, OK** (parser, ageing, risk, reconciliation, RBAC/tenant isolation, JWT, webhook idempotency, MCP tools, web UI, admin panel, security/data-loss regressions) |
-| AI service + eval tests (pytest) | **8 passed** |
-| Extraction eval | **113/113 fields = 100%** on 16 gold invoices (gate: 90%) |
+| Django test suite | **197 tests, OK** (parser, ageing, risk, reconciliation matching edges, RBAC/tenant isolation, JWT expiry/tamper, webhook idempotency, CSV dedupe/malformed rows, bad-input 400/404/409 handling, MCP tools, web UI, admin panel, security/data-loss regressions) |
+| AI service + parser edge tests (pytest) | **187 passed** (Indian formats, lakh/crore, GST splits, malformed/unicode/huge input, Lambda event shapes) |
+| Frontend smoke tests | **22 passed** (api mapping, demo invariants, reveal-visibility + [object Object] regressions) |
+| Python coverage | **86%** overall (services 100%, parser 99%, tasks 97%, views 75%; measured locally with coverage.py) |
+| Local load check | ~133–146 req/s health, ~67–70 req/s dashboard (200 req @ concurrency 10, dev server/SQLite/loopback — see `docs/load-testing.md`, not a production claim) |
+| Extraction eval | **215/217 fields = 99.08%** on 29 gold invoices incl. known-hard cases (gate: 90%) |
 | Lint | ruff clean |
 
 **Honest caveat on the eval number:** the gold set is small and
-self-authored from clean invoice text, so 100% means "no regressions on
-known formats", not "perfect on real-world OCR". The harness is the point:
-every real extraction failure becomes a new gold case, and CI blocks
-regressions. Messy OCR/PDF ingestion is roadmap, not a claim.
+self-authored, so 99.08% means "no regressions on known formats", not
+"perfect on real-world OCR". Two known-hard fields deliberately fail
+(unlabelled letterhead seller name, HSN table column) and stay visible
+in CI. The harness is the point: every real extraction failure becomes
+a new gold case, and CI blocks regressions. Messy OCR/PDF ingestion is
+roadmap, not a claim.
 
 ## API
 
