@@ -7,6 +7,9 @@ on:
 jobs:
   test-and-eval:
     runs-on: ubuntu-latest
+    env:
+      DJANGO_SECRET_KEY: ci-test-secret-not-for-production
+      DJANGO_DEBUG: "0"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
