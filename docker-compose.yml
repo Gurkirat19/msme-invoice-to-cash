@@ -1,0 +1,61 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: invoice_to_cash
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-dev-only}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  ai-service:
+    build: { context: ., dockerfile: Dockerfile.ai }
+    environment:
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+    ports: ["8001:8001"]
+
+  web:
+    build: { context: ., dockerfile: Dockerfile.web }
+    command: >
+      sh -c "python backend/manage.py migrate &&
+             python backend/manage.py seed_demo &&
+             gunicorn config.wsgi:application --chdir backend
+             --bind 0.0.0.0:8000 --workers 3"
+    environment:
+      DATABASE_URL: postgres://app:${POSTGRES_PASSWORD:-local-dev-only}@db:5432/invoice_to_cash
+      REDIS_URL: redis://redis:6379/0
+      AI_SERVICE_URL: http://ai-service:8001
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-local-dev-only}
+      DJANGO_DEBUG: "0"
+    ports: ["8000:8000"]
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      ai-service: { condition: service_started }
+
+  worker:
+    build: { context: ., dockerfile: Dockerfile.web }
+    command: celery -A config worker --workdir backend --loglevel=info
+    environment:
+      DATABASE_URL: postgres://app:${POSTGRES_PASSWORD:-local-dev-only}@db:5432/invoice_to_cash
+      REDIS_URL: redis://redis:6379/0
+      AI_SERVICE_URL: http://ai-service:8001
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-local-dev-only}
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+volumes:
+  pgdata:
