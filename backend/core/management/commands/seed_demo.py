@@ -8,6 +8,7 @@ from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
+from django.db import transaction
 from django.utils import timezone
 
 from core.models import (AuditLog, BankTransaction, Buyer, FollowUp, Invoice,
@@ -46,12 +47,29 @@ INVOICES = [
 
 
 class Command(BaseCommand):
-    help = "Seed fictional demo data (idempotent-ish: skips if org exists)"
+    help = "Seed fictional demo data (non-destructive: skips if demo org or demo users already exist; never resets passwords or deletes data)"
 
     def handle(self, *args, **options):
         if Organization.objects.filter(name="Shree Ganesh Polymers").exists():
             self.stdout.write("Demo data already present, skipping.")
             return
+        User = get_user_model()
+        demo_emails = ["owner@demo.in", "accountant@demo.in",
+                       "viewer@demo.in"]
+        if User.objects.filter(username__in=demo_emails).exists():
+            # Never reset an existing account's password or hijack it into
+            # the demo org (e.g. a real user registered that email).
+            self.stdout.write(
+                "Demo username already exists without demo org; "
+                "skipping seed to avoid touching existing accounts.")
+            return
+        with transaction.atomic():
+            self._seed()
+        self.stdout.write(self.style.SUCCESS(
+            "Seeded Shree Ganesh Polymers demo. Login owner@demo.in / "
+            "demo12345"))
+
+    def _seed(self):
         org = Organization.objects.create(
             name="Shree Ganesh Polymers", gstin="27AAKCS1234F1Z5",
             city="Pune")
@@ -59,10 +77,9 @@ class Command(BaseCommand):
         for email, role in [("owner@demo.in", "owner"),
                             ("accountant@demo.in", "accountant"),
                             ("viewer@demo.in", "viewer")]:
-            user, _ = User.objects.get_or_create(
-                username=email, defaults={"email": email})
-            user.set_password("demo12345")
-            user.save()
+            user = User.objects.create_user(
+                username=email, email=email, password="demo12345",
+                is_staff=False, is_superuser=False)
             Membership.objects.create(user=user, organization=org, role=role)
 
         buyers = [Buyer.objects.create(
@@ -155,6 +172,3 @@ class Command(BaseCommand):
         AuditLog.objects.create(
             organization=org, actor="system", action="demo.seeded",
             detail={"invoices": len(invoices) + 1, "buyers": len(buyers)})
-        self.stdout.write(self.style.SUCCESS(
-            "Seeded Shree Ganesh Polymers demo. Login owner@demo.in / "
-            "demo12345"))
