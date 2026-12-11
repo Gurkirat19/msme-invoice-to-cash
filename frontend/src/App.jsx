@@ -240,7 +240,7 @@ function Landing() {
             <div className="hero-figures">
               <div><strong>73 days</strong><span>average invoice clearance</span></div>
               <div><strong>45 days</strong><span>MSMED legal mandate</span></div>
-              <div><strong>113/113</strong><span>extraction eval fields</span></div>
+              <div><strong>215/217</strong><span>extraction eval fields</span></div>
             </div>
           </div>
 
@@ -287,9 +287,9 @@ function Landing() {
           <h2 className="reveal">Built like a product, measured like one</h2>
           <div className="proof-rows">
             {[
-              ['Extraction eval', '113/113 fields on a gold set of Indian invoice formats, gated in CI at 90%.'],
+              ['Extraction eval', '215/217 fields (99.1%) on 29 gold Indian invoice formats incl. known-hard cases, gated in CI at 90%.'],
               ['Backend', 'Django/DRF + FastAPI AI service, PostgreSQL, Redis/Celery, JWT + RBAC, MCP server.'],
-              ['Tests', '85 automated tests — reconciliation idempotency, tenant isolation, eval harness.'],
+              ['Tests', '406 automated tests — edge-case extraction, reconciliation, security, tenant isolation, eval harness.'],
               ['Honest limits', 'Eval set is small and self-authored; AWS IaC is written, not yet deployed. The README says so.'],
             ].map(([t, b]) => (
               <div className="proof-row reveal" key={t}><h3>{t}</h3><p>{b}</p></div>
@@ -462,6 +462,10 @@ function Shell({ data, reload }) {
           {data.source === 'demo' && (
             <Alert className="demo-alert" type="info" showIcon closable
               message="Demo data — Django API not connected. Sign in with the API running for live data." />
+          )}
+          {data.partial && (
+            <Alert className="demo-alert" type="warning" showIcon closable
+              message={`Some sections failed to load (${(data.warnings || []).join(', ')}) — showing live data for the rest. Refresh to retry.`} />
           )}
           <div className="page" key={location.pathname}>
             <Routes>
