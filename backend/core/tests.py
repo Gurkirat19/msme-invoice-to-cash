@@ -333,16 +333,18 @@ class ApiTests(DomainBase):
         txn = BankTransaction.objects.get()
         self.assertEqual(txn.status, "suggested")
 
+    @override_settings(WEBHOOK_SECRET="test-secret")
     def test_webhook_idempotent(self):
         inv = self.make_invoice("WH-1")
         payload = {"idempotency_key": "evt-1",
                    "organization_id": self.org.id,
                    "invoice_number": "WH-1", "amount": "118000",
                    "reference": "UPI123", "method": "upi"}
+        headers = {"HTTP_X_WEBHOOK_SECRET": "test-secret"}
         first = self.client.post("/api/webhooks/payment/", payload,
-                                 format="json")
+                                 format="json", **headers)
         second = self.client.post("/api/webhooks/payment/", payload,
-                                  format="json")
+                                  format="json", **headers)
         self.assertFalse(first.data["duplicate"])
         self.assertTrue(second.data["duplicate"])
         inv.refresh_from_db()

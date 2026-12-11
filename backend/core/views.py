@@ -1,4 +1,5 @@
 import csv
+import hmac
 import io
 import logging
 from datetime import date
@@ -7,7 +8,8 @@ from decimal import Decimal, InvalidOperation
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db import transaction
+from django.db import connection, transaction
+from django.db.models import Count, Sum
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -15,6 +17,7 @@ from django.views.decorators.csrf import csrf_exempt
 from rest_framework import status, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.response import Response
 
 from extraction.parser import extract_invoice
@@ -28,6 +31,18 @@ from .services import (ageing_buckets, buyer_risk, compact_inr,
                        draft_followup, dso_days)
 
 log = logging.getLogger(__name__)
+MAX_EXTRACT_CHARS = 50_000
+MAX_CSV_CHARS = 256_000
+MAX_CSV_ROWS = 1000
+
+
+class IngestConflict(Exception):
+    """Re-extraction would overwrite an invoice that already has payments."""
+
+
+def audit(org, actor, action, detail=None):
+    AuditLog.objects.create(organization=org, actor=actor,
+                            action=action, detail=detail or {})
 
 
 # ---------------------------------------------------------------- helpers
@@ -75,9 +90,18 @@ def ingest_invoice_text(organization_id: int, text: str, actor: str) -> Invoice:
         buyer, _ = Buyer.objects.get_or_create(
             organization=org, name=data["buyer_name"],
             defaults={"gstin": data.get("buyer_gstin") or ""})
+    number = data.get("invoice_number") or \
+        f"UNKNOWN-{timezone.now():%Y%m%d%H%M%S%f}"
+    existing = Invoice.objects.filter(
+        organization=org, invoice_number=number).first()
+    if existing and (existing.amount_paid > 0
+                     or existing.payments.exists()):
+        raise IngestConflict(
+            f"{number} already exists with payments recorded; "
+            "refusing to overwrite it")
     invoice, created = Invoice.objects.update_or_create(
         organization=org,
-        invoice_number=data.get("invoice_number") or f"UNKNOWN-{timezone.now():%H%M%S}",
+        invoice_number=number,
         defaults={
             "buyer": buyer, "buyer_name_raw": data.get("buyer_name") or "",
             "invoice_date": date.fromisoformat(data["invoice_date"]) if data.get("invoice_date") else None,
@@ -102,19 +126,30 @@ def ingest_invoice_text(organization_id: int, text: str, actor: str) -> Invoice:
 
 def apply_payment(invoice: Invoice, amount: Decimal, paid_on, reference="",
                   payer_name="", method="bank_transfer") -> Payment:
+    if amount is None or amount <= 0:
+        raise ValueError("payment amount must be > 0")
     with transaction.atomic():
+        locked = Invoice.objects.select_for_update().get(pk=invoice.pk)
+        if amount > locked.balance:
+            raise ValueError("payment exceeds outstanding balance")
         payment = Payment.objects.create(
-            organization=invoice.organization, invoice=invoice,
-            amount=amount, paid_on=paid_on, reference=reference,
-            payer_name=payer_name, method=method)
-        invoice.amount_paid += amount
-        invoice.refresh_status()
-        invoice.save()
+            organization=locked.organization, invoice=locked,
+            amount=amount, paid_on=paid_on, reference=reference[:100],
+            payer_name=payer_name[:200], method=method[:30])
+        locked.amount_paid = (locked.payments.aggregate(s=Sum("amount"))["s"]
+                              or Decimal("0"))
+        locked.refresh_status()
+        locked.save()
+        invoice.amount_paid = locked.amount_paid
+        invoice.status = locked.status
     return payment
 
 
 # ------------------------------------------------------------------- API
 class OrgScopedViewSet(viewsets.ModelViewSet):
+    # No DELETE anywhere: financial records are never hard-deleted via API.
+    http_method_names = ["get", "post", "put", "patch", "head", "options"]
+
     def get_membership(self):
         return membership_for(self.request.user,
                               self.request.query_params.get("org"))
@@ -125,12 +160,30 @@ class OrgScopedViewSet(viewsets.ModelViewSet):
             return self.queryset.none()
         return self.queryset.filter(organization=membership.organization)
 
-    def perform_create(self, serializer):
+    def get_serializer_context(self):
+        ctx = super().get_serializer_context()
+        membership = self.get_membership()
+        ctx["organization"] = membership.organization if membership else None
+        return ctx
+
+    def _require_write(self):
         membership = self.get_membership()
         if not membership or not membership.can_write:
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied("Write access requires owner/accountant role.")
-        serializer.save(organization=membership.organization)
+        return membership
+
+    def perform_create(self, serializer):
+        membership = self._require_write()
+        obj = serializer.save(organization=membership.organization)
+        audit(membership.organization, self.request.user.username,
+              f"{obj.__class__.__name__.lower()}.created", {"id": obj.pk})
+
+    def perform_update(self, serializer):
+        membership = self._require_write()
+        obj = serializer.save()
+        audit(membership.organization, self.request.user.username,
+              f"{obj.__class__.__name__.lower()}.updated", {"id": obj.pk})
 
 
 class BuyerViewSet(OrgScopedViewSet):
@@ -149,10 +202,15 @@ class InvoiceViewSet(OrgScopedViewSet):
             return Response({"detail": "write role required"},
                             status=status.HTTP_403_FORBIDDEN)
         text = request.data.get("text", "")
-        if not text.strip():
+        if not isinstance(text, str) or not text.strip():
             return Response({"detail": "text is required"}, status=400)
-        invoice = ingest_invoice_text(membership.organization_id, text,
-                                      request.user.username)
+        if len(text) > MAX_EXTRACT_CHARS:
+            return Response({"detail": "text too large"}, status=413)
+        try:
+            invoice = ingest_invoice_text(membership.organization_id, text,
+                                          request.user.username)
+        except IngestConflict as exc:
+            return Response({"detail": str(exc)}, status=409)
         return Response(InvoiceSerializer(invoice).data, status=201)
 
     @action(detail=True, methods=["post"])
@@ -161,18 +219,43 @@ class InvoiceViewSet(OrgScopedViewSet):
         if not membership or not membership.can_write:
             return Response({"detail": "write role required"}, status=403)
         invoice = self.get_object()
+        if invoice.status != Invoice.Status.REVIEW:
+            return Response({"detail": "invoice is not in review queue"},
+                            status=409)
         for field in ("invoice_number", "due_date", "total", "subtotal"):
-            if field in request.data:
-                setattr(invoice, field,
-                        dec(request.data[field]) if field in ("total", "subtotal")
-                        else request.data[field])
+            if field not in request.data:
+                continue
+            value = request.data[field]
+            if field in ("total", "subtotal"):
+                value = dec(value)
+                if value < 0:
+                    return Response({"detail": f"{field} must be >= 0"},
+                                    status=400)
+            elif field == "due_date":
+                try:
+                    value = date.fromisoformat(str(value))
+                except ValueError:
+                    return Response({"detail": "due_date must be YYYY-MM-DD"},
+                                    status=400)
+            else:
+                value = str(value).strip()
+                if not value or len(value) > 64:
+                    return Response({"detail": "invalid invoice_number"},
+                                    status=400)
+                clash = Invoice.objects.filter(
+                    organization=invoice.organization,
+                    invoice_number=value).exclude(pk=invoice.pk).exists()
+                if clash:
+                    return Response(
+                        {"detail": "invoice_number already exists"},
+                        status=409)
+            setattr(invoice, field, value)
         invoice.status = Invoice.Status.ISSUED
         invoice.refresh_status()
         invoice.save()
-        AuditLog.objects.create(organization=invoice.organization,
-                                actor=request.user.username,
-                                action="invoice.review_approved",
-                                detail={"invoice": invoice.invoice_number})
+        audit(invoice.organization, request.user.username,
+              "invoice.review_approved",
+              {"invoice": invoice.invoice_number})
         return Response(InvoiceSerializer(invoice).data)
 
     @action(detail=True, methods=["post"])
@@ -181,7 +264,14 @@ class InvoiceViewSet(OrgScopedViewSet):
         if not membership or not membership.can_write:
             return Response({"detail": "write role required"}, status=403)
         invoice = self.get_object()
-        draft = draft_followup(invoice, int(request.data.get("level", 0)))
+        try:
+            level = int(request.data.get("level", 0))
+        except (TypeError, ValueError):
+            return Response({"detail": "level must be an integer"},
+                            status=400)
+        if not 0 <= level <= 4:
+            return Response({"detail": "level must be 0-4"}, status=400)
+        draft = draft_followup(invoice, level)
         followup = FollowUp.objects.create(
             organization=invoice.organization, invoice=invoice,
             level=draft["level"], subject=draft["subject"], body=draft["body"])
@@ -203,22 +293,48 @@ class BankTransactionViewSet(OrgScopedViewSet):
         if not membership or not membership.can_write:
             return Response({"detail": "write role required"}, status=403)
         raw = request.data.get("csv", "")
+        if not isinstance(raw, str) or not raw.strip():
+            return Response({"detail": "csv is required"}, status=400)
+        if len(raw) > MAX_CSV_CHARS:
+            return Response({"detail": "csv too large"}, status=413)
         reader = csv.DictReader(io.StringIO(raw))
-        created = []
-        for row in reader:
-            try:
-                txn = BankTransaction.objects.create(
+        if not reader.fieldnames or not {"date", "amount"} <= set(
+                reader.fieldnames):
+            return Response({"detail": "csv needs date,amount columns"},
+                            status=400)
+
+        def clean(value, limit):
+            value = (value or "").strip()[:limit]
+            # Neutralise spreadsheet formula injection on later export.
+            if value[:1] in ("=", "+", "-", "@", "\t", "\r"):
+                value = "'" + value
+            return value
+
+        created, skipped = [], 0
+        with transaction.atomic():
+            for row in reader:
+                if len(created) + skipped >= MAX_CSV_ROWS:
+                    return Response({"detail": "too many rows"}, status=413)
+                try:
+                    txn_date = date.fromisoformat((row["date"] or "").strip())
+                    amount = Decimal(str(row["amount"]).replace(",", ""))
+                    if amount <= 0:
+                        raise ValueError
+                except (KeyError, ValueError, InvalidOperation):
+                    skipped += 1
+                    continue
+                created.append(BankTransaction.objects.create(
                     organization=membership.organization,
-                    txn_date=row["date"], amount=dec(row["amount"]),
-                    narration=row.get("narration", ""),
-                    reference=row.get("reference", ""))
-                created.append(txn)
-            except (KeyError, ValueError):
-                continue
+                    txn_date=txn_date, amount=amount,
+                    narration=clean(row.get("narration"), 300),
+                    reference=clean(row.get("reference"), 100)))
+        audit(membership.organization, request.user.username,
+              "bank_transactions.imported",
+              {"imported": len(created), "skipped": skipped})
         from .tasks import reconcile_organization_task
         suggested = reconcile_organization_task.delay(
             membership.organization_id)
-        return Response({"imported": len(created),
+        return Response({"imported": len(created), "skipped": skipped,
                          "suggested_matches": suggested.get()
                          if hasattr(suggested, "get") else suggested},
                         status=201)
@@ -228,13 +344,31 @@ class BankTransactionViewSet(OrgScopedViewSet):
         membership = self.get_membership()
         if not membership or not membership.can_write:
             return Response({"detail": "write role required"}, status=403)
-        txn = self.get_object()
-        if not txn.matched_invoice:
-            return Response({"detail": "no suggested invoice"}, status=400)
-        apply_payment(txn.matched_invoice, txn.amount, txn.txn_date,
-                      reference=txn.reference, payer_name=txn.narration)
-        txn.status = BankTransaction.MatchStatus.MATCHED
-        txn.save()
+        with transaction.atomic():
+            txn = BankTransaction.objects.select_for_update().get(
+                pk=self.get_object().pk)
+            if txn.status == BankTransaction.MatchStatus.MATCHED:
+                return Response({"detail": "already matched"}, status=409)
+            if txn.status != BankTransaction.MatchStatus.SUGGESTED \
+                    or not txn.matched_invoice:
+                return Response({"detail": "no suggested invoice"},
+                                status=400)
+            if txn.matched_invoice.organization_id != \
+                    membership.organization_id:
+                return Response({"detail": "invoice in another org"},
+                                status=400)
+            try:
+                apply_payment(txn.matched_invoice, txn.amount, txn.txn_date,
+                              reference=txn.reference,
+                              payer_name=txn.narration)
+            except ValueError as exc:
+                return Response({"detail": str(exc)}, status=400)
+            txn.status = BankTransaction.MatchStatus.MATCHED
+            txn.save()
+            audit(membership.organization, request.user.username,
+                  "bank_transaction.confirmed",
+                  {"txn": txn.pk,
+                   "invoice": txn.matched_invoice.invoice_number})
         return Response(BankTransactionSerializer(txn).data)
 
 
@@ -248,9 +382,14 @@ class FollowUpViewSet(OrgScopedViewSet):
         if not membership or not membership.can_write:
             return Response({"detail": "write role required"}, status=403)
         followup = self.get_object()
+        if followup.status != FollowUp.Status.DRAFT:
+            return Response({"detail": "only drafts can be approved"},
+                            status=409)
         followup.status = FollowUp.Status.APPROVED
         followup.approved_by = request.user
         followup.save()
+        audit(followup.organization, request.user.username,
+              "followup.approved", {"followup": followup.pk})
         return Response(FollowUpSerializer(followup).data)
 
 
@@ -274,6 +413,13 @@ def dashboard_api(request):
     buckets = ageing_buckets(invoices)
     return Response({
         "organization": org.name,
+        "organization_id": org.id,
+        "current_user": {
+            "username": request.user.username,
+            "email": request.user.email or request.user.username,
+            "role": membership.role,
+            "is_owner": membership.role == Membership.Role.OWNER,
+        },
         "outstanding": str(sum(i.balance for i in invoices if i.balance > 0)),
         "overdue": str(sum(i.balance for i in invoices
                            if i.balance > 0 and i.days_overdue)),
@@ -305,40 +451,209 @@ def buyer_risk_api(request):
 def payment_webhook(request):
     """Idempotent payment webhook (UPI/bank gateway style).
 
-    Same idempotency_key replayed -> 200 {duplicate: true}, never double
-    applied. Optional shared secret via X-Webhook-Secret when configured.
+    Fail-closed: a shared secret (X-Webhook-Secret) is mandatory; without
+    WEBHOOK_SECRET configured the endpoint refuses traffic. Same
+    idempotency_key replayed -> 200 {duplicate: true}, never double
+    applied (row-locked, single transaction).
     """
-    if settings.WEBHOOK_SECRET and request.headers.get(
-            "X-Webhook-Secret") != settings.WEBHOOK_SECRET:
+    throttle = ScopedRateThrottle()
+    throttle.scope = "webhook"
+    if not throttle.allow_request(request, None):
+        return Response({"detail": "rate limited"}, status=429)
+    if not settings.WEBHOOK_SECRET:
+        return Response({"detail": "webhook not configured"}, status=503)
+    provided = request.headers.get("X-Webhook-Secret", "")
+    if not hmac.compare_digest(provided, settings.WEBHOOK_SECRET):
         return Response({"detail": "bad secret"}, status=401)
     key = request.data.get("idempotency_key")
     org_id = request.data.get("organization_id")
-    if not key or not org_id:
+    if not key or not org_id or len(str(key)) > 200:
         return Response({"detail": "idempotency_key and organization_id "
                                    "required"}, status=400)
+    amount = dec(request.data.get("amount"))
+    if amount <= 0:
+        return Response({"detail": "amount must be > 0"}, status=400)
+    try:
+        paid_on = (date.fromisoformat(str(request.data["paid_on"]))
+                   if request.data.get("paid_on") else date.today())
+    except ValueError:
+        return Response({"detail": "paid_on must be YYYY-MM-DD"}, status=400)
+    method = str(request.data.get("method", "upi"))[:30]
     org = get_object_or_404(Organization, id=org_id)
-    event, created = PaymentEvent.objects.get_or_create(
-        idempotency_key=key, defaults={"organization": org,
-                                       "payload": request.data})
-    if not created and event.processed:
-        return Response({"duplicate": True, "processed": True})
-    invoice = Invoice.objects.filter(
-        organization=org,
-        invoice_number=request.data.get("invoice_number")).first()
-    if invoice:
-        apply_payment(invoice, dec(request.data.get("amount")),
-                      request.data.get("paid_on") or date.today(),
-                      reference=request.data.get("reference", ""),
-                      payer_name=request.data.get("payer_name", ""),
-                      method=request.data.get("method", "upi"))
-    event.processed = True
-    event.save()
-    AuditLog.objects.create(organization=org, actor="webhook",
-                            action="payment.webhook",
-                            detail={"key": key, "matched": bool(invoice)})
+    with transaction.atomic():
+        event, created = PaymentEvent.objects.get_or_create(
+            idempotency_key=key, defaults={"organization": org,
+                                           "payload": request.data})
+        event = PaymentEvent.objects.select_for_update().get(pk=event.pk)
+        if event.organization_id != org.id:
+            return Response({"detail": "idempotency_key belongs to "
+                                       "another organization"}, status=409)
+        if event.processed:
+            return Response({"duplicate": True, "processed": True})
+        invoice = Invoice.objects.filter(
+            organization=org,
+            invoice_number=request.data.get("invoice_number")).first()
+        if invoice:
+            try:
+                apply_payment(invoice, amount, paid_on,
+                              reference=str(request.data.get(
+                                  "reference", ""))[:100],
+                              payer_name=str(request.data.get(
+                                  "payer_name", ""))[:200],
+                              method=method)
+            except ValueError as exc:
+                return Response({"detail": str(exc)}, status=400)
+        event.processed = True
+        event.save()
+        audit(org, "webhook", "payment.webhook",
+              {"key": key, "matched": bool(invoice)})
     return Response({"duplicate": False, "processed": True,
                      "matched_invoice": invoice.invoice_number if invoice
                      else None})
+
+
+# ------------------------------------------------------------- Admin API
+def owner_or_403(request):
+    membership = org_or_403(request)
+    if not membership or membership.role != Membership.Role.OWNER:
+        return None
+    return membership
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def admin_overview(request):
+    membership = owner_or_403(request)
+    if not membership:
+        return Response({"detail": "owner role required"}, status=403)
+    org = membership.organization
+    invoices = Invoice.objects.filter(organization=org)
+    return Response({
+        "organization": org.name, "organization_id": org.id,
+        "members": Membership.objects.filter(organization=org).count(),
+        "members_by_role": {
+            row["role"]: row["n"] for row in Membership.objects.filter(
+                organization=org).values("role").annotate(n=Count("id"))},
+        "buyers": Buyer.objects.filter(organization=org).count(),
+        "invoices": invoices.count(),
+        "invoices_by_status": {
+            row["status"]: row["n"] for row in invoices.values(
+                "status").annotate(n=Count("id"))},
+        "payments": Payment.objects.filter(organization=org).count(),
+        "collected": str(Payment.objects.filter(organization=org)
+                         .aggregate(s=Sum("amount"))["s"] or Decimal("0")),
+        "outstanding": str(sum(i.balance for i in invoices
+                               if i.balance > 0)),
+        "review_queue": invoices.filter(
+            status=Invoice.Status.REVIEW).count(),
+        "unmatched_transactions": BankTransaction.objects.filter(
+            organization=org,
+            status=BankTransaction.MatchStatus.UNMATCHED).count(),
+        "followup_drafts": FollowUp.objects.filter(
+            organization=org, status=FollowUp.Status.DRAFT).count(),
+        "audit_events": AuditLog.objects.filter(organization=org).count(),
+    })
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def admin_members(request):
+    membership = owner_or_403(request)
+    if not membership:
+        return Response({"detail": "owner role required"}, status=403)
+    rows = Membership.objects.filter(
+        organization=membership.organization).select_related("user") \
+        .order_by("role", "user__username")
+    return Response([{
+        "id": m.id, "username": m.user.username,
+        "email": m.user.email or m.user.username, "role": m.role,
+        "is_self": m.user_id == request.user.id,
+        "is_staff": m.user.is_staff, "is_active": m.user.is_active,
+        "last_login": m.user.last_login.isoformat()
+        if m.user.last_login else None,
+    } for m in rows])
+
+
+@api_view(["PATCH"])
+@permission_classes([IsAuthenticated])
+def admin_member_role(request, pk):
+    membership = owner_or_403(request)
+    if not membership:
+        return Response({"detail": "owner role required"}, status=403)
+    new_role = request.data.get("role")
+    if new_role not in Membership.Role.values:
+        return Response({"detail": "invalid role"}, status=400)
+    with transaction.atomic():
+        target = get_object_or_404(
+            Membership.objects.select_for_update().select_related("user"),
+            pk=pk, organization=membership.organization)
+        if target.user_id == request.user.id and \
+                new_role != Membership.Role.OWNER:
+            return Response(
+                {"detail": "you cannot demote yourself (lockout guard)"},
+                status=400)
+        if target.role == Membership.Role.OWNER and \
+                new_role != Membership.Role.OWNER:
+            owners = Membership.objects.filter(
+                organization=membership.organization,
+                role=Membership.Role.OWNER).count()
+            if owners <= 1:
+                return Response(
+                    {"detail": "cannot demote the last owner"}, status=400)
+        old_role = target.role
+        target.role = new_role
+        target.save(update_fields=["role"])
+        audit(membership.organization, request.user.username,
+              "membership.role_changed",
+              {"member": target.user.username, "from": old_role,
+               "to": new_role})
+    return Response({"id": target.id, "username": target.user.username,
+                     "role": target.role})
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def admin_audit_logs(request):
+    membership = owner_or_403(request)
+    if not membership:
+        return Response({"detail": "owner role required"}, status=403)
+    try:
+        limit = min(max(int(request.query_params.get("limit", 100)), 1), 500)
+    except ValueError:
+        limit = 100
+    rows = AuditLog.objects.filter(
+        organization=membership.organization)[:limit]
+    return Response([{
+        "id": row.id, "actor": row.actor, "action": row.action,
+        "detail": row.detail,
+        "created_at": row.created_at.isoformat(),
+    } for row in rows])
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def admin_system(request):
+    membership = owner_or_403(request)
+    if not membership:
+        return Response({"detail": "owner role required"}, status=403)
+    engine = connection.settings_dict.get("ENGINE", "")
+    is_sqlite = "sqlite" in engine
+    return Response({
+        "database_engine": "sqlite" if is_sqlite else "postgresql",
+        "persistent_storage": not is_sqlite,
+        "storage_warning": (
+            "SQLite on an ephemeral disk: data resets on redeploy/restart. "
+            "Set DATABASE_URL to Postgres for persistence."
+            if is_sqlite else None),
+        "debug": settings.DEBUG,
+        "celery_eager": bool(getattr(settings, "CELERY_TASK_ALWAYS_EAGER",
+                                     False)),
+        "redis_configured": bool(settings.REDIS_URL),
+        "ai_service_configured": bool(settings.AI_SERVICE_URL),
+        "webhook_configured": bool(settings.WEBHOOK_SECRET),
+        "allowed_hosts": settings.ALLOWED_HOSTS,
+        "time": timezone.now().isoformat(),
+    })
 
 
 # ------------------------------------------------------------------- Web UI
@@ -413,6 +728,8 @@ def dashboard(request):
 @login_required
 def invoice_list(request):
     membership = _ctx(request)
+    if not membership:
+        return render(request, "core/no_org.html")
     invoices = Invoice.objects.filter(
         organization=membership.organization).select_related("buyer")
     status_filter = request.GET.get("status")
@@ -426,6 +743,8 @@ def invoice_list(request):
 @login_required
 def invoice_detail(request, pk):
     membership = _ctx(request)
+    if not membership:
+        return render(request, "core/no_org.html")
     invoice = get_object_or_404(Invoice, pk=pk,
                                 organization=membership.organization)
     if request.method == "POST" and membership.can_write:
@@ -436,7 +755,8 @@ def invoice_detail(request, pk):
                 level=draft["level"], subject=draft["subject"],
                 body=draft["body"])
             messages.success(request, "Follow-up draft created for approval.")
-        elif request.POST.get("action") == "approve_review":
+        elif request.POST.get("action") == "approve_review" and \
+                invoice.status == Invoice.Status.REVIEW:
             invoice.status = Invoice.Status.ISSUED
             invoice.refresh_status()
             invoice.save()
@@ -453,6 +773,8 @@ def invoice_detail(request, pk):
 @login_required
 def extract_page(request):
     membership = _ctx(request)
+    if not membership:
+        return render(request, "core/no_org.html")
     if request.method == "POST" and membership.can_write:
         text = request.POST.get("text", "")
         if text.strip():
@@ -470,6 +792,8 @@ def extract_page(request):
 @login_required
 def review_queue(request):
     membership = _ctx(request)
+    if not membership:
+        return render(request, "core/no_org.html")
     invoices = Invoice.objects.filter(
         organization=membership.organization, status=Invoice.Status.REVIEW
     ).select_related("buyer")
@@ -480,6 +804,8 @@ def review_queue(request):
 @login_required
 def reconciliation(request):
     membership = _ctx(request)
+    if not membership:
+        return render(request, "core/no_org.html")
     org = membership.organization
     if request.method == "POST" and membership.can_write:
         if request.POST.get("action") == "import":
@@ -502,13 +828,18 @@ def reconciliation(request):
             txn = get_object_or_404(BankTransaction,
                                     pk=request.POST.get("txn"),
                                     organization=org)
-            if txn.matched_invoice:
-                apply_payment(txn.matched_invoice, txn.amount, txn.txn_date,
-                              reference=txn.reference,
-                              payer_name=txn.narration)
-                txn.status = BankTransaction.MatchStatus.MATCHED
-                txn.save()
-                messages.success(request, "Payment applied.")
+            if txn.matched_invoice and txn.status == \
+                    BankTransaction.MatchStatus.SUGGESTED:
+                try:
+                    apply_payment(txn.matched_invoice, txn.amount,
+                                  txn.txn_date, reference=txn.reference,
+                                  payer_name=txn.narration)
+                except ValueError as exc:
+                    messages.error(request, str(exc))
+                else:
+                    txn.status = BankTransaction.MatchStatus.MATCHED
+                    txn.save()
+                    messages.success(request, "Payment applied.")
         return redirect("reconciliation")
     txns = BankTransaction.objects.filter(organization=org) \
         .select_related("matched_invoice")
@@ -519,6 +850,8 @@ def reconciliation(request):
 @login_required
 def followups(request):
     membership = _ctx(request)
+    if not membership:
+        return render(request, "core/no_org.html")
     org = membership.organization
     if request.method == "POST" and membership.can_write:
         followup = get_object_or_404(FollowUp, pk=request.POST.get("id"),
@@ -539,6 +872,8 @@ def followups(request):
 @login_required
 def buyers_page(request):
     membership = _ctx(request)
+    if not membership:
+        return render(request, "core/no_org.html")
     org = membership.organization
     invoices = list(Invoice.objects.filter(organization=org))
     payments = list(Payment.objects.filter(organization=org))

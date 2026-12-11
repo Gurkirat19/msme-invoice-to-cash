@@ -2,9 +2,15 @@ from django.conf import settings
 from django.contrib.auth import views as auth_views
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from . import views
+
+
+class ThrottledTokenView(TokenObtainPairView):
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "login"
 
 router = DefaultRouter()
 router.register("buyers", views.BuyerViewSet)
@@ -47,8 +53,15 @@ urlpatterns = web_urlpatterns + [
     path("api/buyer-risk/", views.buyer_risk_api, name="buyer_risk_api"),
     path("api/webhooks/payment/", views.payment_webhook,
          name="payment_webhook"),
-    path("api/auth/token/", TokenObtainPairView.as_view(), name="token"),
+    path("api/auth/token/", ThrottledTokenView.as_view(), name="token"),
     path("api/auth/token/refresh/", TokenRefreshView.as_view(),
          name="token_refresh"),
+    path("api/admin/overview/", views.admin_overview, name="admin_overview"),
+    path("api/admin/members/", views.admin_members, name="admin_members"),
+    path("api/admin/members/<int:pk>/role/", views.admin_member_role,
+         name="admin_member_role"),
+    path("api/admin/audit-logs/", views.admin_audit_logs,
+         name="admin_audit_logs"),
+    path("api/admin/system/", views.admin_system, name="admin_system"),
     path("api/", include(router.urls)),
 ]
