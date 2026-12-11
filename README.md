@@ -22,9 +22,8 @@ Demo data is fictional; landing numbers match the seeded demo workspace.
 
 ## Live demo
 
-<!-- TODO after deploy: replace placeholders with the real URLs -->
-- **Frontend (Vercel):** _https://msme-invoice-to-cash.vercel.app (placeholder — update after deploy)_
-- **Backend API (Render):** _https://msme-invoice-to-cash.onrender.com (placeholder — update after deploy)_ · health: `/api/health/`
+- **Frontend (Vercel):** https://msme-invoice-to-cash.vercel.app
+- **Backend API (Render):** https://msme-invoice-to-cash.onrender.com · health: `/api/health/`
 
 Demo login (fictional seeded workspace): `owner@demo.in` / `demo12345`
 (also `accountant@demo.in`, `viewer@demo.in` for the RBAC demo).
