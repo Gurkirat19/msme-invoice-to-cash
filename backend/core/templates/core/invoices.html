@@ -1,0 +1,41 @@
+{% extends "core/base.html" %}{% load money %}
+{% block title %}Invoices{% endblock %}
+{% block content %}
+<div class="topbar">
+  <div><h1>Invoices</h1><p>Every receivable, its due date and what is still owed.</p></div>
+  <a class="btn btn-primary" href="{% url 'extract' %}">+ Add invoice</a>
+</div>
+<nav class="filters" aria-label="Filter invoices by status">
+  <a href="{% url 'invoices' %}" class="{% if status_filter == 'all' %}on{% endif %}" {% if status_filter == 'all' %}aria-current="page"{% endif %}>All</a>
+  <a href="?status=overdue" class="{% if status_filter == 'overdue' %}on{% endif %}" {% if status_filter == 'overdue' %}aria-current="page"{% endif %}>Overdue</a>
+  <a href="?status=issued" class="{% if status_filter == 'issued' %}on{% endif %}" {% if status_filter == 'issued' %}aria-current="page"{% endif %}>Issued</a>
+  <a href="?status=part_paid" class="{% if status_filter == 'part_paid' %}on{% endif %}" {% if status_filter == 'part_paid' %}aria-current="page"{% endif %}>Part paid</a>
+  <a href="?status=paid" class="{% if status_filter == 'paid' %}on{% endif %}" {% if status_filter == 'paid' %}aria-current="page"{% endif %}>Paid</a>
+  <a href="?status=review" class="{% if status_filter == 'review' %}on{% endif %}" {% if status_filter == 'review' %}aria-current="page"{% endif %}>Needs review</a>
+</nav>
+<div class="table-wrap">
+{% if invoices %}
+<table>
+  <thead><tr><th scope="col">Invoice</th><th scope="col">Buyer</th><th scope="col">Issued</th><th scope="col">Due</th>
+  <th scope="col" class="r">Total</th><th scope="col" class="r">Balance</th><th scope="col">Status</th></tr></thead>
+  <tbody>
+  {% for inv in invoices %}
+    <tr>
+      <td><a href="{% url 'invoice_detail' inv.id %}" class="mono" style="color:var(--ink);font-weight:600">{{ inv.invoice_number }}</a></td>
+      <td>{{ inv.buyer.name|default:inv.buyer_name_raw }}<span class="sub">{{ inv.buyer.city|default:"" }}</span></td>
+      <td class="num">{{ inv.invoice_date|default:"—" }}</td>
+      <td class="num">{{ inv.due_date|default:"—" }}{% if inv.days_overdue %}<span class="sub" style="color:var(--red)">{{ inv.days_overdue }} days overdue</span>{% endif %}</td>
+      <td class="r num">{{ inv.total|inr }}</td>
+      <td class="r num" style="font-weight:700">{{ inv.balance|inr }}</td>
+      <td><span class="badge b-{{ inv.status }}">{{ inv.get_status_display }}</span></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<div class="empty"><b>No invoices here yet</b>
+  Paste an invoice and extraction will file it in seconds.<br><br>
+  <a class="btn btn-primary" href="{% url 'extract' %}">Add your first invoice</a></div>
+{% endif %}
+</div>
+{% endblock %}

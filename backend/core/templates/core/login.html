@@ -1,0 +1,38 @@
+{% extends "core/base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block body %}
+<div class="login-grid" id="main" tabindex="-1">
+  <section class="login-side">
+    <a class="logo" href="/">
+      <span class="logo-mark" aria-hidden="true">₹</span>
+      <span><b>Invoice-to-Cash</b><span class="logo-sub">MSME receivables</span></span>
+    </a>
+    <span class="eyebrow">Receivables OS · MSME</span>
+    <h1>Stop financing<br>your buyers<br><em>for free.</em></h1>
+    <p>Track every rupee owed to your business, reconcile payments the day
+       they land, and chase overdue invoices with evidence — not phone calls.</p>
+    <div class="login-figures">
+      <div class="stat"><b>₹8.1L Cr</b><span>locked in delayed MSME payments</span></div>
+      <div class="stat"><b>45 days</b><span>the legal payment mandate under MSMED</span></div>
+    </div>
+  </section>
+  <section class="login-form" aria-label="Sign in">
+    <div class="login-card">
+        <h1 style="font-size:24px;margin-bottom:6px">Welcome back</h1>
+        <p class="muted" style="margin-bottom:24px">Sign in to your receivables workspace.</p>
+        <form method="post">
+          {% csrf_token %}
+          {% if form.non_field_errors %}<div class="form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+          <div class="field"><label for="id_username">Email</label>{{ form.username }}</div>
+          <div class="field"><label for="id_password">Password</label>{{ form.password }}</div>
+          <button class="btn btn-primary btn-lg" style="width:100%;justify-content:center" type="submit">Sign in</button>
+        </form>
+        <div class="demo-creds">
+          <b style="color:var(--ink)">Demo workspace</b><br>
+          owner@demo.in / demo12345<br>
+          <span class="small">Also: accountant@demo.in · viewer@demo.in (same password, different roles)</span>
+        </div>
+    </div>
+  </section>
+</div>
+{% endblock %}

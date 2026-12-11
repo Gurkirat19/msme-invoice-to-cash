@@ -1,0 +1,50 @@
+{% extends "core/base.html" %}{% load money %}
+{% block title %}Reconciliation{% endblock %}
+{% block content %}
+<div class="topbar"><div><h1>Reconciliation</h1>
+<p>Bank and UPI credits matched to invoices by amount, UTR, payer name and
+   date — with reasons. Nothing applies without your confirmation.</p></div></div>
+
+<section class="grid-2" style="grid-template-columns:.82fr 2.05fr">
+  <form method="post" class="card">
+    {% csrf_token %}<input type="hidden" name="action" value="import">
+    <h2>Import bank statement</h2>
+    <p class="muted small" style="margin-bottom:14px">CSV with columns
+      <span class="mono">date,amount,narration,reference</span></p>
+    <label for="csv">Statement CSV</label>
+    <p class="muted small" id="csv-hint" style="margin-bottom:10px">One credit per line. Matches are suggestions until you confirm them.</p>
+    <textarea id="csv" name="csv" rows="7" required aria-describedby="csv-hint" spellcheck="false" placeholder="date,amount,narration,reference&#10;2026-12-10,118000,NEFT PUNE AUTO COMPONENTS SGP/2026/1042,UTR8829104756"></textarea>
+    <button class="btn btn-primary" style="margin-top:14px" type="submit">Import &amp; match</button>
+  </form>
+
+  <div class="table-wrap">
+  {% if txns %}
+  <table style="min-width:700px">
+    <thead><tr><th scope="col">Date</th><th scope="col">Credit</th><th scope="col">Suggested invoice</th><th scope="col">Status</th><th scope="col"></th></tr></thead>
+    <tbody>
+    {% for txn in txns %}
+      <tr>
+        <td class="num">{{ txn.txn_date }}<span class="sub mono">{{ txn.reference }}</span></td>
+        <td><b class="num" style="color:var(--accent)">{{ txn.amount|inr }}</b>
+          <span class="sub">{{ txn.narration|truncatechars:44 }}</span></td>
+        <td>{% if txn.matched_invoice %}
+            <a href="{% url 'invoice_detail' txn.matched_invoice.id %}" class="mono" style="color:var(--ink);font-weight:600">{{ txn.matched_invoice.invoice_number }}</a>
+            <span class="sub">{{ txn.match_confidence|floatformat:2 }} confidence · {{ txn.match_reasons|join:", " }}</span>
+          {% else %}<span class="muted">No confident match</span>{% endif %}</td>
+        <td><span class="badge b-{{ txn.status }}">{{ txn.get_status_display }}</span></td>
+        <td>{% if txn.status == 'suggested' %}
+          <form method="post">{% csrf_token %}
+            <input type="hidden" name="action" value="confirm">
+            <input type="hidden" name="txn" value="{{ txn.id }}">
+            <button class="btn btn-primary btn-sm" type="submit">Confirm</button></form>
+          {% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty"><b>No bank transactions yet</b>Import a statement CSV to start matching.</div>
+  {% endif %}
+  </div>
+</section>
+{% endblock %}

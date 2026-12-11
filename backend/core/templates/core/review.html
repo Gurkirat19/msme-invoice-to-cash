@@ -1,0 +1,39 @@
+{% extends "core/base.html" %}{% load money %}
+{% block title %}Review queue{% endblock %}
+{% block content %}
+<div class="topbar"><div><h1>Review queue</h1>
+<p>Extractions the system refused to trust on its own. Compare source vs
+   fields, then approve — a human always has the last word on money.</p></div></div>
+{% for inv in invoices %}
+<section class="card" style="margin-bottom:16px">
+  <div style="display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;align-items:center">
+    <h2 class="mono">{{ inv.invoice_number }}</h2>
+    <span class="chip warn">confidence {{ inv.extraction.overall_confidence }}</span>
+  </div>
+  <div class="grid-2eq" style="margin:16px 0 0">
+    <pre class="source">{{ inv.source_text }}</pre>
+    <div>
+      <div class="kv" style="margin-top:0">
+        <div><span>Buyer</span><b>{{ inv.buyer.name|default:inv.buyer_name_raw }}</b></div>
+        <div><span>Total</span><b class="num">{{ inv.total|inr }}</b></div>
+        <div><span>Taxable value</span><b class="num">{{ inv.subtotal|inr }}</b></div>
+        <div><span>Taxes</span><b class="num">{{ inv.cgst|inr }} + {{ inv.sgst|inr }} + {{ inv.igst|inr }}</b></div>
+      </div>
+      {% if inv.extraction.warnings %}
+      <div class="warn-box"><b>Why this needs review</b>
+        <ul style="margin:6px 0 0 18px">{% for w in inv.extraction.warnings %}<li>{{ w }}</li>{% endfor %}</ul></div>
+      {% endif %}
+      <div style="display:flex;gap:10px;margin-top:16px">
+        <a class="btn" href="{% url 'invoice_detail' inv.id %}">Open invoice</a>
+        <form method="post" action="{% url 'invoice_detail' inv.id %}">{% csrf_token %}
+          <input type="hidden" name="action" value="approve_review">
+          <button class="btn btn-primary" type="submit">Approve as-is</button></form>
+      </div>
+    </div>
+  </div>
+</section>
+{% empty %}
+<div class="card empty"><b>Review queue is empty</b>
+  Every extraction passed its confidence and arithmetic checks.</div>
+{% endfor %}
+{% endblock %}

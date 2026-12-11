@@ -1,0 +1,101 @@
+{% extends "core/base.html" %}
+{% block title %}Get paid on time{% endblock %}
+{% block body %}
+<div class="wrap" id="main" tabindex="-1">
+  <nav class="land-nav" aria-label="Primary">
+    <a class="logo" href="/">
+      <span class="logo-mark" aria-hidden="true">₹</span>
+      <span><b>Invoice-to-Cash</b><span class="logo-sub">MSME receivables</span></span>
+    </a>
+    <div style="display:flex;gap:12px;align-items:center">
+      <span class="eyebrow" style="margin-right:6px">Receivables OS · Pune</span>
+      <a class="btn btn-ghost" href="{% url 'login' %}">Sign in</a>
+      <a class="btn btn-primary" href="{% url 'login' %}">Open live demo</a>
+    </div>
+  </nav>
+
+  <section class="hero">
+    <div class="hero-copy">
+      <span class="eyebrow">Built for Indian MSMEs · GST-ready</span>
+      <h1>Your invoices are paid in 73 days. The law says <em>45.</em></h1>
+      <p>Watch every rupee move: GST invoices extracted and audited, UPI and
+         bank credits reconciled the day they land, buyer risk scored with
+         reasons, follow-ups drafted — never sent — without your approval.</p>
+      <div class="hero-cta">
+        <a class="btn btn-primary btn-lg" href="{% url 'login' %}">See the demo workspace</a>
+        <a class="btn btn-lg" href="#how">How it works</a>
+      </div>
+      <p class="hero-note">Demo data is fictional. No card, no sign-up — one click in.</p>
+    </div>
+
+    <div class="rail-stage">
+      <div class="rail-card" data-tilt role="img" aria-label="Payment rail preview: invoices flow through extraction and reconciliation to paid. Surat Garment House and Nagpur Infra overdue, Pune Auto Components paid, Rs 17.8 lakh outstanding">
+        <div class="rail-head"><b>Payment rail · live</b><span>SHREE GANESH POLYMERS · PUNE</span></div>
+        <svg class="rail-svg" viewBox="0 0 520 116" aria-hidden="true">
+          <path class="rail-path" d="M28 58 C 110 10, 190 106, 272 58 S 430 10, 492 58"/>
+          <circle class="rail-node" cx="28" cy="58" r="9"/><circle class="rail-node" cx="150" cy="42" r="9"/>
+          <circle class="rail-node" cx="272" cy="58" r="9"/><circle class="rail-node" cx="392" cy="42" r="9"/>
+          <circle class="rail-node" cx="492" cy="58" r="9"/>
+          <circle class="rail-packet" r="6"/>
+          <text class="rail-label" x="28" y="92" text-anchor="middle">INVOICE</text>
+          <text class="rail-label" x="150" y="24" text-anchor="middle">EXTRACT</text>
+          <text class="rail-label" x="272" y="92" text-anchor="middle">RECONCILE</text>
+          <text class="rail-label" x="392" y="24" text-anchor="middle">RISK</text>
+          <text class="rail-label" x="492" y="92" text-anchor="middle">PAID</text>
+        </svg>
+        <div class="entry">
+          <span class="who">Surat Garment House</span><span class="amt">₹1.6 L</span>
+          <span class="what">SGP/2026/1024 · due 7 Oct</span><span class="due"><span class="badge b-overdue">Overdue · 65d</span></span>
+        </div>
+        <div class="entry">
+          <span class="who">Nagpur Infra Projects Ltd</span><span class="amt">₹6.8 L</span>
+          <span class="what">SGP/2026/1011 · due 30 Oct</span><span class="due"><span class="badge b-overdue">Overdue · 42d</span></span>
+        </div>
+        <div class="entry">
+          <span class="who">Pune Auto Components Ltd</span><span class="amt">₹47,200</span>
+          <span class="what">NEFT credit auto-matched · UTR on file</span><span class="due"><span class="badge b-paid">Paid</span></span>
+        </div>
+        <div class="sheet-foot">
+          <span class="lab">OUTSTANDING · 13 OPEN INVOICES<br>OVERDUE ₹7.7 L · DSO 104 DAYS</span>
+          <span class="tot">₹17.8 L</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="stats" aria-label="The delayed-payment problem in numbers">
+    <div class="stat"><b>₹8.1 lakh crore</b><span>locked in delayed payments to Indian MSMEs</span></div>
+    <div class="stat"><b><span data-count="73">73</span> vs <span data-count="45">45</span> days</b><span>average invoice clearance vs the MSMED Act mandate</span></div>
+    <div class="stat"><b>2,56,892</b><span>delayed-payment claims filed on MSME Samadhaan</span></div>
+  </section>
+
+  <section class="features" id="how" aria-label="How it works">
+    <article class="feature">
+      <span class="no">01 · Extraction</span>
+      <h2>Extraction you can audit</h2>
+      <p>LangChain extraction with per-field confidence. Low-confidence invoices
+         go to a human review queue — never silently filed. Accuracy
+         is gated in CI against a gold eval set.</p>
+    </article>
+    <article class="feature">
+      <span class="no">02 · Reconciliation</span>
+      <h2>Matching that explains itself</h2>
+      <p>Bank and UPI credits matched by amount, UTR, payer name and date —
+         each suggestion shows its reasons and confidence. Webhooks are
+         idempotent: replays never double-apply a payment.</p>
+    </article>
+    <article class="feature">
+      <span class="no">03 · Follow-up</span>
+      <h2>Chasing, with a human in the loop</h2>
+      <p>A LangGraph agent drafts escalating reminders — polite nudge to
+         Samadhaan-ready final notice. Nothing sends without your approval.
+         Buyer risk scores show exactly which behaviour cost which points.</p>
+    </article>
+  </section>
+
+  <footer>
+    <span>Invoice-to-Cash — a portfolio product by Gurkirat Singh Takhi. Demo data is fictional.</span>
+    <span class="mono">DJANGO · FASTAPI · LANGCHAIN · LANGGRAPH · CELERY · REDIS · MCP</span>
+  </footer>
+</div>
+{% endblock %}
