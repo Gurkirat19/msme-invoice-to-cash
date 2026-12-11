@@ -22,12 +22,12 @@ Under the hood: Django + DRF (JWT, RBAC, org scoping), a FastAPI +
 LangChain extraction service, an MCP server, Redis/Celery, React +
 Ant Design frontend on Vercel, API on Render, GitHub Actions CI.
 
-The part I'm proudest of: the eval harness. 16 gold invoices, 113 fields
-scored field-by-field, CI fails below 90%. It's at 100% on that set —
+The part I'm proudest of: the eval harness. 29 gold invoices, 217 fields
+scored field-by-field, CI fails below 90%. It's at 99.1% on that set (two known-hard fields deliberately kept failing) —
 small and self-authored, so that means "no regressions on known formats,"
 not magic. Every real failure becomes a new gold case.
 
-85 tests passing. Demo data is fictional; the problem is not.
+406 tests passing. Demo data is fictional; the problem is not.
 
 🔗 Live demo: https://msme-invoice-to-cash.vercel.app
 💻 Code: https://github.com/Gurkirat19/msme-invoice-to-cash
