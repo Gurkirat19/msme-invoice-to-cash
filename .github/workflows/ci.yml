@@ -20,11 +20,15 @@ jobs:
         run: pip install -r requirements-dev.txt
       - name: Lint
         run: ruff check backend ai_service extraction eval tests mcp_server.py
-      - name: Django tests
-        working-directory: backend
-        run: python manage.py test core -v 1
-      - name: AI service + eval tests
-        run: pytest tests/ -q
+      - name: Django tests (with coverage)
+        env:
+          PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/backend
+          DJANGO_SETTINGS_MODULE: config.settings
+        run: coverage run -m django test core -v 1
+      - name: AI service + parser edge tests
+        run: coverage run --append -m pytest tests/ -q
+      - name: Coverage gate (fails below 80%)
+        run: coverage report --fail-under=80
       - name: Extraction eval gate (fails below 90% field accuracy)
         run: python -m eval.run_eval --threshold 0.90
       - name: Django system check
