@@ -61,8 +61,9 @@ export async function loadWorkspace() {
       risks: list(risks).map((r) => ({
         buyer: r.buyer_name || r.buyer || 'Buyer',
         score: Math.round(r.score ?? 0),
-        level: r.level || ((r.score ?? 0) >= 70 ? 'high' : (r.score ?? 0) >= 45 ? 'medium' : 'low'),
-        reasons: r.reasons || r.factors || [],
+        level: r.level || r.band || ((r.score ?? 0) >= 70 ? 'high' : (r.score ?? 0) >= 45 ? 'medium' : 'low'),
+        reasons: (r.reasons || r.factors || []).map((f) =>
+          typeof f === 'string' ? f : `${f.factor} (+${f.points})`),
       })),
       collections: demo.collections,
       source: 'api',
