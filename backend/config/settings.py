@@ -106,6 +106,10 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated"],
+    # OrgScopedViewSet overrides this with CappedPagination:
+    # ?page_size= honoured (frontend asks for 100) but capped at 200.
+    # (Pointing DEFAULT_PAGINATION_CLASS at core.views would be a
+    # circular import: DRF generics resolves it while views loads.)
     "DEFAULT_PAGINATION_CLASS":
         "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 50,
