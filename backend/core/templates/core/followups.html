@@ -1,0 +1,33 @@
+{% extends "core/base.html" %}{% load money %}
+{% block title %}Follow-ups{% endblock %}
+{% block content %}
+<div class="topbar"><div><h1>Follow-ups</h1>
+<p>Escalating reminders drafted by the agent. Drafts never auto-send —
+   approval is yours, every time.</p></div></div>
+{% for f in followups %}
+<section class="card" style="margin-bottom:16px">
+  <div style="display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;align-items:flex-start">
+    <div><h2>{{ f.subject }}</h2>
+      <p class="muted small">Level {{ f.level }} escalation ·
+        <a href="{% url 'invoice_detail' f.invoice.id %}">{{ f.invoice.invoice_number }}</a> ·
+        {{ f.invoice.buyer.name|default:f.invoice.buyer_name_raw }} ·
+        balance {{ f.invoice.balance|inr }}</p></div>
+    <span class="badge b-{{ f.status }}">{{ f.get_status_display }}</span>
+  </div>
+  <pre class="source" style="margin-top:16px;font-family:var(--font);font-size:14.5px">{{ f.body }}</pre>
+  {% if f.status == 'draft' %}
+  <div style="display:flex;gap:10px;margin-top:16px">
+    <form method="post">{% csrf_token %}<input type="hidden" name="id" value="{{ f.id }}">
+      <input type="hidden" name="action" value="approve">
+      <button class="btn btn-primary" type="submit">Approve draft</button></form>
+    <form method="post">{% csrf_token %}<input type="hidden" name="id" value="{{ f.id }}">
+      <input type="hidden" name="action" value="dismiss">
+      <button class="btn btn-danger" type="submit">Dismiss</button></form>
+  </div>
+  {% endif %}
+</section>
+{% empty %}
+<div class="card empty"><b>No follow-ups yet</b>
+  Open an overdue invoice and draft one — the agent escalates tone by days overdue.</div>
+{% endfor %}
+{% endblock %}

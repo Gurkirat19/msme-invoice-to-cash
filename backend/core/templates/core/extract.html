@@ -1,0 +1,27 @@
+{% extends "core/base.html" %}
+{% block title %}Add invoice{% endblock %}
+{% block content %}
+<div class="topbar"><div><h1>Add an invoice</h1>
+<p>Paste the invoice text. Extraction runs through the LangChain service,
+   scores its own confidence, and routes anything uncertain to review.</p></div></div>
+<section class="grid-2">
+  <form method="post" class="card">
+    {% csrf_token %}
+    <label for="text">Invoice text</label>
+    <p class="muted small" id="extract-hint" style="margin-bottom:10px">Plain text from the invoice — seller, buyer, GSTIN, dates, taxable value and taxes. Nothing is filed until extraction passes its checks.</p>
+    <textarea id="text" name="text" rows="17" required aria-describedby="extract-hint" placeholder="TAX INVOICE&#10;Seller: Your Company&#10;Seller GSTIN: 27XXXXX0000X1Z5&#10;Bill To: Buyer Name&#10;Invoice No: INV-001&#10;Invoice Date: 01/12/2026&#10;Due Date: 15/01/2027&#10;Taxable Value: Rs. 1,00,000&#10;CGST @9%: Rs. 9,000&#10;SGST @9%: Rs. 9,000&#10;Grand Total: Rs. 1,18,000"></textarea>
+    <button class="btn btn-primary btn-lg" style="margin-top:16px" type="submit">Extract &amp; file invoice</button>
+  </form>
+  <div class="card">
+    <h2>What happens next</h2>
+    <div class="activity" style="margin-top:10px">
+      <div><span class="dot"></span><span><b>Extract</b> — LangChain chain returns structured fields (GSTIN, HSN, CGST/SGST/IGST, dates, totals) validated against a schema.</span></div>
+      <div><span class="dot"></span><span><b>Cross-check</b> — total must equal taxable value + taxes; IGST and CGST/SGST must not co-exist; due date must follow issue date.</span></div>
+      <div><span class="dot"></span><span><b>Review gate</b> — low confidence or any warning sends the invoice to the review queue instead of your ledger.</span></div>
+      <div><span class="dot"></span><span><b>Track</b> — ageing, buyer risk and follow-up drafting start immediately; payments reconcile against it.</span></div>
+    </div>
+    <div class="warn-box">Extraction accuracy is measured, not claimed: a gold
+      eval set runs in CI and fails the build below 90% field accuracy.</div>
+  </div>
+</section>
+{% endblock %}

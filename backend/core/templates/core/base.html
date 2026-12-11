@@ -1,0 +1,78 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Invoice-to-Cash{% endblock %} · MSME receivables</title>
+<meta name="description" content="Invoice-to-Cash: GST invoice extraction with auditable confidence, UPI/bank reconciliation, buyer risk scores and human-approved follow-ups for Indian MSMEs paid late.">
+<meta name="theme-color" content="#060a16">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Invoice-to-Cash">
+<meta property="og:title" content="Invoice-to-Cash · MSME receivables">
+<meta property="og:description" content="Your invoices are paid in 73 days. The law says 45. Keep the ledger your buyers wish you wouldn't.">
+<meta property="og:image" content="{% static 'core/og-landing.png' %}">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="{% static 'core/favicon.svg' %}" type="image/svg+xml">
+<link rel="preload" href="{% static 'core/fonts/Inter.woff2' %}" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="{% static 'core/fonts/IBMPlexMono-SemiBold.woff2' %}" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{% static 'core/app.css' %}">
+<script>document.documentElement.classList.add("js")</script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+{% block body %}
+<div class="shell">
+  <aside class="sidebar">
+    <a class="logo" href="{% url 'dashboard' %}">
+      <span class="logo-mark" aria-hidden="true">₹</span>
+      <span><b>Invoice-to-Cash</b><span class="logo-sub">MSME receivables</span></span>
+    </a>
+    <div class="nav-label">Workspace</div>
+    <nav class="nav" aria-label="Primary">
+      <a href="{% url 'dashboard' %}" class="{% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}"{% if request.resolver_match.url_name == 'dashboard' %} aria-current="page"{% endif %}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+        Dashboard</a>
+      <a href="{% url 'invoices' %}" class="{% if 'invoice' in request.resolver_match.url_name %}active{% endif %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>
+        Invoices</a>
+      <a data-tour="extract" href="{% url 'extract' %}" class="{% if request.resolver_match.url_name == 'extract' %}active{% endif %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
+        Add invoice</a>
+      <a data-tour="review" href="{% url 'review' %}" class="{% if request.resolver_match.url_name == 'review' %}active{% endif %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M8.5 11l2 2 3.5-3.5"/></svg>
+        Review queue</a>
+      <a data-tour="recon" href="{% url 'reconciliation' %}" class="{% if request.resolver_match.url_name == 'reconciliation' %}active{% endif %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 3v18M8 8l-3-3M8 8l3-3M16 21V3m0 13l3 3m-3-3l-3 3" transform="rotate(90 12 12)"/></svg>
+        Reconciliation</a>
+      <a data-tour="followups" href="{% url 'followups' %}" class="{% if request.resolver_match.url_name == 'followups' %}active{% endif %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M22 6l-10 7L2 6"/><rect x="2" y="4" width="20" height="16" rx="2"/></svg>
+        Follow-ups</a>
+      <a href="{% url 'buyers' %}" class="{% if request.resolver_match.url_name == 'buyers' %}active{% endif %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.4 3.4-5 6.5-5s5.7 1.6 6.5 5M16 4.6a3.5 3.5 0 010 6.8M18.5 15.3c1.7.7 2.7 2.2 3.1 4.7"/></svg>
+        Buyers &amp; risk</a>
+    </nav>
+    <div class="side-foot">
+      <b>{{ org.name }}</b>
+      <span>{{ user.username }} · {{ membership.role|default:"member" }}</span>
+      <button type="button" class="btn btn-ghost btn-sm tour-launch" data-tour-launch>▶ Product walkthrough</button>
+      <form method="post" action="{% url 'logout' %}" style="margin-top:10px">
+        {% csrf_token %}<button class="btn btn-ghost btn-sm" type="submit">Sign out</button>
+      </form>
+    </div>
+  </aside>
+  <main class="main" id="main" tabindex="-1">
+    {% for message in messages %}<div class="flash" role="status">{{ message }}</div>{% endfor %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+<nav class="bottom-nav" aria-label="Primary mobile">
+  <a href="{% url 'dashboard' %}" class="{% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>Home</a>
+  <a href="{% url 'invoices' %}" class="{% if 'invoice' in request.resolver_match.url_name %}active{% endif %}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>Invoices</a>
+  <a data-tour="extract" href="{% url 'extract' %}" class="{% if request.resolver_match.url_name == 'extract' %}active{% endif %}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Add</a>
+  <a data-tour="recon" href="{% url 'reconciliation' %}" class="{% if request.resolver_match.url_name == 'reconciliation' %}active{% endif %}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 3v18M8 8l-3-3M8 8l3-3M16 21V3m0 13l3 3m-3-3l-3 3" transform="rotate(90 12 12)"/></svg>Match</a>
+  <a data-tour="followups" href="{% url 'followups' %}" class="{% if request.resolver_match.url_name == 'followups' %}active{% endif %}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M22 6l-10 7L2 6"/><rect x="2" y="4" width="20" height="16" rx="2"/></svg>Chase</a>
+</nav>
+{% endblock %}
+<script src="{% static 'core/app.js' %}" defer></script>
+</body>
+</html>

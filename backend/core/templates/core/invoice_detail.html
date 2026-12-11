@@ -1,0 +1,66 @@
+{% extends "core/base.html" %}{% load money %}
+{% block title %}{{ invoice.invoice_number }}{% endblock %}
+{% block content %}
+<div class="topbar">
+  <div><h1 class="mono" style="font-size:26px">{{ invoice.invoice_number }}</h1>
+  <p>{{ invoice.buyer.name|default:invoice.buyer_name_raw }} · issued {{ invoice.invoice_date }} · due {{ invoice.due_date }}</p></div>
+  <span class="badge b-{{ invoice.status }}" style="font-size:13px;padding:6px 14px">{{ invoice.get_status_display }}{% if invoice.days_overdue %} · {{ invoice.days_overdue }}d{% endif %}</span>
+</div>
+
+<section class="grid-kpi">
+  <div class="kpi"><div class="label">Invoice total</div><div class="value num" style="font-size:27px">{{ invoice.total|inr }}</div><div class="sub">incl. GST</div></div>
+  <div class="kpi"><div class="label">Paid</div><div class="value num" style="font-size:27px;color:var(--accent)">{{ invoice.amount_paid|inr }}</div><div class="sub">{{ payments|length }} payment{{ payments|length|pluralize }}</div></div>
+  <div class="kpi {% if invoice.days_overdue %}danger{% endif %}"><div class="label">Balance due</div><div class="value num" style="font-size:27px{% if invoice.days_overdue %};color:var(--red){% endif %}">{{ invoice.balance|inr }}</div><div class="sub">{% if invoice.days_overdue %}{{ invoice.days_overdue }} days overdue{% else %}within credit terms{% endif %}</div></div>
+  <div class="kpi"><div class="label">Extraction confidence</div><div class="value num" style="font-size:27px">{{ invoice.extraction.overall_confidence|default:"—" }}</div><div class="sub">engine: {{ invoice.extraction.engine|default:"manual" }}</div></div>
+</section>
+
+<div style="display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap">
+  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="draft_followup">
+    <button class="btn btn-primary" type="submit">Draft follow-up (agent)</button></form>
+  {% if invoice.status == 'review' %}
+  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="approve_review">
+    <button class="btn" type="submit">Approve out of review</button></form>
+  {% endif %}
+  <a class="btn btn-ghost" href="{% url 'invoices' %}">← All invoices</a>
+</div>
+
+<section class="grid-2">
+  <div class="card">
+    <h2>Source document</h2>
+    <p class="muted small">Exactly what was ingested — extraction is auditable against this.</p>
+    <pre class="source" style="margin-top:14px">{{ invoice.source_text|default:"(entered manually)" }}</pre>
+    {% if invoice.extraction.warnings %}
+    <div class="warn-box"><b>Extraction warnings</b>
+      <ul style="margin:6px 0 0 18px">{% for w in invoice.extraction.warnings %}<li>{{ w }}</li>{% endfor %}</ul></div>
+    {% endif %}
+  </div>
+  <div>
+    <div class="card" style="margin-bottom:16px">
+      <h2>Extracted fields</h2>
+      <div class="kv">
+        <div><span>Taxable value</span><b class="num">{{ invoice.subtotal|inr }}</b></div>
+        <div><span>CGST / SGST / IGST</span><b class="num">{{ invoice.cgst|inr }} · {{ invoice.sgst|inr }} · {{ invoice.igst|inr }}</b></div>
+        <div><span>Buyer GSTIN</span><b class="mono">{{ invoice.buyer.gstin|default:"—" }}</b></div>
+        <div><span>Due date</span><b>{{ invoice.due_date }}</b></div>
+      </div>
+      <h2 style="margin-top:22px">Field confidence</h2>
+      {% for field, score in confidence %}
+      <div class="conf-row"><span class="mono">{{ field }}</span>
+        <span class="chip {% if score >= 0.9 %}good{% elif score >= 0.6 %}warn{% else %}bad{% endif %}">{{ score }}</span></div>
+      {% empty %}<p class="muted small">No extraction metadata.</p>{% endfor %}
+    </div>
+    <div class="card">
+      <h2>Payments</h2>
+      {% for p in payments %}
+      <div class="conf-row"><span>{{ p.paid_on }} · {{ p.method }}<span class="sub" style="display:block;color:var(--ink-3);font-size:12px">{{ p.reference }} {{ p.payer_name }}</span></span>
+        <b class="num" style="color:var(--accent)">{{ p.amount|inr }}</b></div>
+      {% empty %}<p class="muted small">No payments recorded yet.</p>{% endfor %}
+      <h2 style="margin-top:20px">Follow-ups</h2>
+      {% for f in followups %}
+      <div class="conf-row"><span>Level {{ f.level }} — {{ f.subject|truncatechars:52 }}</span>
+        <span class="badge b-{{ f.status }}">{{ f.get_status_display }}</span></div>
+      {% empty %}<p class="muted small">No follow-ups drafted.</p>{% endfor %}
+    </div>
+  </div>
+</section>
+{% endblock %}

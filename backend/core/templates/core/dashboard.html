@@ -1,0 +1,89 @@
+{% extends "core/base.html" %}{% load money %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="topbar">
+  <div><h1>Receivables overview</h1>
+  <p>{{ org.name }}{% if org.city %} · {{ org.city }}{% endif %} — who owes you, how late, and what to chase first.</p></div>
+  <a class="btn btn-primary" href="{% url 'extract' %}">+ Add invoice</a>
+</div>
+
+<section class="grid-kpi" data-tour="kpis" aria-label="Receivables summary">
+  <div class="kpi"><div class="label">Outstanding</div>
+    <div class="value num">{{ kpis.outstanding }}</div>
+    <div class="sub">{{ kpis.open_count }} open invoices</div></div>
+  <div class="kpi danger"><div class="label">Overdue</div>
+    <div class="value num" style="color:var(--red)">{{ kpis.overdue }}</div>
+    <div class="sub">past due date, still unpaid</div></div>
+  <div class="kpi"><div class="label">Collected · this month</div>
+    <div class="value num">{{ kpis.collected_month }}</div>
+    <div class="sub">bank + UPI, auto-reconciled</div></div>
+  <div class="kpi"><div class="label">Days sales outstanding</div>
+    <div class="value num">{% if kpis.dso %}{{ kpis.dso }}<span style="font-size:16px;color:var(--ink-2)"> days</span>{% else %}—{% endif %}</div>
+    <div class="sub">legal norm: 45 days{% if kpis.review %} · {{ kpis.review }} in review queue{% endif %}</div></div>
+</section>
+
+<section class="grid-2">
+  <div class="card" data-tour="ageing">
+    <h2>Ageing — where the money is stuck</h2>
+    <p class="muted small">Outstanding balance by days past due date.</p>
+    <div class="bars" role="img" aria-label="Ageing: outstanding balance by days past due date, detailed in the figures beside each bar">
+      {% for b in buckets %}
+      <div class="bar-row"><span class="bl">{% if b.name == 'current' %}Current{% else %}{{ b.name }} days{% endif %}</span>
+        <div class="bar-track"><div class="bar-fill fill-{% if b.name == 'current' %}current{% elif b.name == '1-30' %}1{% elif b.name == '31-60' %}2{% elif b.name == '61-90' %}3{% else %}4{% endif %}" style="width:{{ b.pct }}%"></div></div>
+        <span class="bv num">{{ b.amount }}<span>{{ b.count }} invoice{{ b.count|pluralize }}</span></span></div>
+      {% endfor %}
+    </div>
+    <h2 style="margin-top:30px">Collections — last 6 months</h2>
+    <div class="trend" role="img" aria-label="Collections over the last six months, detailed in the figures above each column">
+      {% for t in trend %}
+      <div class="col"><span class="cv num">{{ t.fmt }}</span>
+        <div class="colbar" style="height:{{ t.pct }}%"></div>
+        <span class="cl">{{ t.label }}</span></div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="card" data-tour="risk">
+    <h2>Buyer risk</h2>
+    <p class="muted small">Explainable score — every point has a reason.</p>
+    <div style="margin-top:8px">
+    {% for r in risks %}
+      <div class="risk-row">
+        <div class="risk-score {{ r.band }}" role="img" aria-label="Risk score {{ r.score }} of 100, {{ r.band }}">{{ r.score }}</div>
+        <div><b>{{ r.buyer }}</b>
+          <span>{% if r.factors %}{{ r.factors.0.factor }}{% else %}pays on time{% endif %}</span></div>
+        <div class="amt num">{{ r.outstanding_fmt }}<span style="display:block;font-size:11.5px;color:var(--ink-3);font-weight:500">outstanding</span></div>
+      </div>
+    {% empty %}<p class="muted">No buyers yet.</p>{% endfor %}
+    </div>
+    <a class="btn btn-ghost btn-sm" href="{% url 'buyers' %}" style="margin-top:14px">All buyers &amp; risk factors →</a>
+  </div>
+</section>
+
+<section class="grid-2">
+  <div class="card">
+    <h2>Chase these first</h2>
+    <p class="muted small">Oldest overdue invoices.</p>
+    <div style="margin-top:8px">
+    {% for inv in top_overdue %}
+      <div class="risk-row">
+        <div><b><a href="{% url 'invoice_detail' inv.id %}" style="color:var(--ink)">{{ inv.invoice_number }}</a></b>
+          <span>{{ inv.buyer.name|default:inv.buyer_name_raw }} · due {{ inv.due_date }}</span></div>
+        <span class="badge b-overdue">{{ inv.days_overdue }}d overdue</span>
+        <div class="amt num">{{ inv.balance|inr_compact }}</div>
+      </div>
+    {% empty %}<p class="muted" style="padding:14px 0">Nothing overdue. Excellent.</p>{% endfor %}
+    </div>
+  </div>
+  <div class="card">
+    <h2>Recent activity</h2>
+    <p class="muted small">Audit trail — every action, attributed.</p>
+    <div class="activity" style="margin-top:8px">
+    {% for log in recent %}
+      <div><span class="dot"></span><span><b>{{ log.action }}</b> · {{ log.actor }}</span>
+        <time>{{ log.created_at|date:"d M, H:i" }}</time></div>
+    {% empty %}<p class="muted">No activity yet.</p>{% endfor %}
+    </div>
+  </div>
+</section>
+{% endblock %}

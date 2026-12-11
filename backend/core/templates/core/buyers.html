@@ -1,0 +1,28 @@
+{% extends "core/base.html" %}
+{% block title %}Buyers & risk{% endblock %}
+{% block content %}
+<div class="topbar"><div><h1>Buyers &amp; payment risk</h1>
+<p>Who pays late, how much they owe, and exactly why their score is what it is.</p></div></div>
+<div class="table-wrap">
+{% if rows %}
+<table>
+  <thead><tr><th scope="col">Risk</th><th scope="col">Buyer</th><th scope="col" class="r">Outstanding</th><th scope="col">Why this score</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr>
+      <td><div class="risk-score {{ r.band }}" role="img" aria-label="Risk score {{ r.score }} of 100, {{ r.band }}">{{ r.score }}</div></td>
+      <td><b>{{ r.buyer_obj.name }}</b>
+        <span class="sub">{{ r.buyer_obj.city }} · {{ r.buyer_obj.credit_days }}-day terms{% if r.buyer_obj.gstin %} · <span class="mono">{{ r.buyer_obj.gstin }}</span>{% endif %}</span></td>
+      <td class="r num" style="font-weight:700">{{ r.outstanding_fmt }}</td>
+      <td>{% for factor in r.factors %}
+            <span class="chip {% if factor.points >= 20 %}bad{% elif factor.points >= 10 %}warn{% else %}good{% endif %}" style="margin:2px 4px 2px 0">{{ factor.factor }} (+{{ factor.points }})</span>
+          {% empty %}<span class="chip good">pays on time</span>{% endfor %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<div class="empty"><b>No buyers yet</b>Buyers appear automatically when invoices are extracted.</div>
+{% endif %}
+</div>
+{% endblock %}
