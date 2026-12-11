@@ -1,0 +1,71 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Invoice-to-Cash AI extraction service (serverless path).
+  NOT YET DEPLOYED - see infra/README.md.
+
+Globals:
+  Function:
+    Timeout: 30
+    MemorySize: 512
+    Runtime: python3.12
+
+Resources:
+  AiServiceFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../
+      Handler: ai_service.lambda_handler.handler
+      Environment:
+        Variables:
+          LANGFUSE_PUBLIC_KEY: ""
+      Events:
+        Extract:
+          Type: HttpApi
+          Properties:
+            Path: /extract
+            Method: POST
+        Health:
+          Type: HttpApi
+          Properties:
+            Path: /health
+            Method: GET
+      Policies:
+        - S3CrudPolicy:
+            BucketName: !Ref InvoiceDocuments
+        - DynamoDBCrudPolicy:
+            TableName: !Ref IdempotencyTable
+
+  InvoiceDocuments:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      VersioningConfiguration:
+        Status: Enabled
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  IdempotencyTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: idempotency_key
+          AttributeType: S
+      KeySchema:
+        - AttributeName: idempotency_key
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: expires_at
+        Enabled: true
+
+Outputs:
+  AiServiceUrl:
+    Description: AI service base URL (exists only after sam deploy)
+    Value: !Sub "https://${ServerlessHttpApi}.execute-api.${AWS::Region}.amazonaws.com"
