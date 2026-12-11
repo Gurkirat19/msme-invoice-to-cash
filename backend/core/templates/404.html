@@ -1,0 +1,26 @@
+{% extends "core/base.html" %}
+{% block title %}Page not found{% endblock %}
+{% block body %}
+<div class="wrap" id="main" tabindex="-1">
+  <nav class="land-nav" aria-label="Primary">
+    <a class="logo" href="/">
+      <span class="logo-mark" aria-hidden="true">₹</span>
+      <span><b>Invoice-to-Cash</b><span class="logo-sub">MSME receivables</span></span>
+    </a>
+    <span class="eyebrow">Off the rail</span>
+  </nav>
+  <section class="hero" style="grid-template-columns:1fr;max-width:760px">
+    <div class="hero-copy">
+      <span class="eyebrow">Stop not found · 404</span>
+      <h1>This page isn't<br>in the <em>ledger.</em></h1>
+      <p>The entry you're looking for was never filed, or it has been
+         reconciled and closed. Everything still outstanding is in the
+         workspace.</p>
+      <div class="hero-cta">
+        <a class="btn btn-primary btn-lg" href="/app/">Open the workspace</a>
+        <a class="btn btn-lg" href="/">Back to the front page</a>
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock %}
