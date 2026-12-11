@@ -1,8 +1,6 @@
 # LinkedIn post draft — MSME Invoice-to-Cash AI
 
-**Status: DRAFT. Do not post until (1) the app is live on Vercel,
-(2) live links below are filled in and verified, and (3) Gurkirat
-approves this exact text.**
+**Status: LIVE on Vercel + Render, links verified 2026-12-11. Awaiting Gurkirat approval of exact text before posting.**
 
 ---
 
@@ -29,10 +27,10 @@ scored field-by-field, CI fails below 90%. It's at 100% on that set —
 small and self-authored, so that means "no regressions on known formats,"
 not magic. Every real failure becomes a new gold case.
 
-61 tests passing. Demo data is fictional; the problem is not.
+85 tests passing. Demo data is fictional; the problem is not.
 
-🔗 Live demo: <VERCEL_URL>
-💻 Code: <GITHUB_URL>
+🔗 Live demo: https://msme-invoice-to-cash.vercel.app
+💻 Code: https://github.com/Gurkirat19/msme-invoice-to-cash
 Demo login: owner@demo.in / demo12345
 
 If you run a small business drowning in receivables — or you're hiring
@@ -45,7 +43,7 @@ for Python / Backend / AI-ML roles — I'd love your feedback.
 
 ## Notes for posting (delete before posting)
 
-- Replace `<VERCEL_URL>` and `<GITHUB_URL>`; click both logged-out to
+- Replace `https://msme-invoice-to-cash.vercel.app` and `https://github.com/Gurkirat19/msme-invoice-to-cash`; click both logged-out to
   verify. Warm up the Render backend first (free tier sleeps; first
   request can take ~30–60s) so visitors don't hit a cold start.
 - Attach: dashboard screenshot (`docs/screenshots/dashboard.png`) or a
