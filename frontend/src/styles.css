@@ -21,8 +21,9 @@ a{color:var(--blue-2)}
 :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 
 /* reveal + route transitions */
-.reveal{opacity:0;transform:translateY(14px);transition:opacity .55s ease,transform .55s cubic-bezier(.22,.8,.3,1)}
+.reveal{animation:reveal-in .55s cubic-bezier(.22,.8,.3,1) both}
 .reveal.in{opacity:1;transform:none}
+@keyframes reveal-in{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 .page{animation:page-in .38s cubic-bezier(.22,.8,.3,1)}
 @keyframes page-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 .route-progress{position:absolute;left:0;bottom:-1px;height:2px;background:var(--blue);
