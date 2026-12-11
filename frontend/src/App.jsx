@@ -8,10 +8,10 @@ import {
   AppstoreOutlined, AuditOutlined, BankOutlined, BellOutlined, CheckCircleOutlined,
   DashboardOutlined, FileAddOutlined, FileTextOutlined, LogoutOutlined, MenuOutlined,
   QuestionCircleOutlined, ReconciliationOutlined, SearchOutlined, SendOutlined,
-  ShopOutlined, SwapOutlined, ThunderboltOutlined, WarningOutlined,
+  SafetyCertificateOutlined, ShopOutlined, SwapOutlined, ThunderboltOutlined, WarningOutlined,
 } from '@ant-design/icons';
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { actions, auth, loadWorkspace, login } from './api.js';
+import { actions, adminApi, auth, loadWorkspace, login } from './api.js';
 import { demo, inr, inrFull } from './data.js';
 
 const { Sider, Header, Content } = Layout;
@@ -289,7 +289,7 @@ function Landing() {
             {[
               ['Extraction eval', '113/113 fields on a gold set of Indian invoice formats, gated in CI at 90%.'],
               ['Backend', 'Django/DRF + FastAPI AI service, PostgreSQL, Redis/Celery, JWT + RBAC, MCP server.'],
-              ['Tests', '61 automated tests — reconciliation idempotency, tenant isolation, eval harness.'],
+              ['Tests', '85 automated tests — reconciliation idempotency, tenant isolation, eval harness.'],
               ['Honest limits', 'Eval set is small and self-authored; AWS IaC is written, not yet deployed. The README says so.'],
             ].map(([t, b]) => (
               <div className="proof-row reveal" key={t}><h3>{t}</h3><p>{b}</p></div>
@@ -376,6 +376,7 @@ const NAV = [
   { key: '/app/reconciliation', icon: <ReconciliationOutlined />, label: 'Reconciliation', tour: 'nav-recon' },
   { key: '/app/followups', icon: <SendOutlined />, label: 'Follow-ups', tour: 'nav-followups' },
   { key: '/app/buyers', icon: <ShopOutlined />, label: 'Buyers' },
+  { key: '/app/admin', icon: <SafetyCertificateOutlined />, label: 'Admin', ownerOnly: true },
 ];
 
 function Shell({ data, reload }) {
@@ -403,13 +404,14 @@ function Shell({ data, reload }) {
   }, [location.pathname]);
 
   const closeTour = () => { setTour(false); localStorage.setItem('i2c-tour-done', '1'); };
-  const selected = NAV.map((n) => n.key).filter((k) => location.pathname.startsWith(k)).sort((a, b) => b.length - a.length)[0] || '/app';
-  const title = NAV.find((n) => n.key === selected)?.label || 'Invoice detail';
+  const navItems = NAV.filter((n) => !n.ownerOnly || data.currentUser?.is_owner);
+  const selected = navItems.map((n) => n.key).filter((k) => location.pathname.startsWith(k)).sort((a, b) => b.length - a.length)[0] || '/app';
+  const title = navItems.find((n) => n.key === selected)?.label || 'Invoice detail';
 
   const menu = (
     <Menu
       theme="dark" mode="inline" selectedKeys={[selected]}
-      items={NAV.map((n) => ({
+      items={navItems.map((n) => ({
         key: n.key, icon: n.icon,
         label: <span data-tour={n.tour}>{n.label}</span>,
       }))}
@@ -440,7 +442,7 @@ function Shell({ data, reload }) {
             <Button className="only-mobile" type="text" icon={<MenuOutlined />} aria-label="Open navigation" onClick={() => setDrawer(true)} />
             <div>
               <div className="topbar-title">{title}</div>
-              <div className="topbar-sub">{data.organization} · {data.source === 'api' ? 'live API data' : 'demo data'}</div>
+              <div className="topbar-sub">{data.organization} · {data.source === 'api' ? 'live API data' : 'demo data'}{data.currentUser?.role ? ` · ${data.currentUser.role}` : ''}</div>
             </div>
           </div>
           <Space size="middle">
@@ -471,6 +473,7 @@ function Shell({ data, reload }) {
               <Route path="reconciliation" element={<Reconciliation data={data} reload={reload} />} />
               <Route path="followups" element={<Followups data={data} reload={reload} />} />
               <Route path="buyers" element={<Buyers data={data} />} />
+              <Route path="admin" element={<Admin data={data} />} />
               <Route path="*" element={<Navigate to="/app" replace />} />
             </Routes>
           </div>
@@ -834,6 +837,96 @@ function Buyers({ data }) {
             data.invoices.filter((i) => i.buyer === r.id).reduce((s, i) => s + Number(i.balance || 0), 0)) },
         ]} />
     </Section>
+  );
+}
+
+
+function Admin({ data }) {
+  const { message } = AntApp.useApp();
+  const [state, setState] = useState(null);
+  const [error, setError] = useState('');
+  const load = useCallback(async () => {
+    if (data.source !== 'api') return;
+    try {
+      const [overview, members, auditLogs, system] = await Promise.all([
+        adminApi.overview(), adminApi.members(), adminApi.auditLogs(), adminApi.system(),
+      ]);
+      setState({ overview, members, auditLogs, system });
+    } catch { setError('Admin API unavailable or owner role required.'); }
+  }, [data.source]);
+  useEffect(() => { load(); }, [load]);
+
+  if (!data.currentUser?.is_owner) {
+    return <Section title="Admin"><Empty description="Owner role required" /></Section>;
+  }
+  if (data.source !== 'api') {
+    return (
+      <Section title="Admin">
+        <Alert type="info" showIcon message="Admin panel needs the live API — sign in (not demo data) as the owner to manage members, roles and audit logs." />
+      </Section>
+    );
+  }
+  if (error) return <Section title="Admin"><Alert type="error" showIcon message={error} /></Section>;
+  if (!state) return <div className="boot"><Spin size="large" tip="Loading admin…" /></div>;
+  const { overview, members, auditLogs, system } = state;
+  const changeRole = async (member, role) => {
+    try {
+      await adminApi.setRole(member.id, role);
+      message.success(`${member.username} is now ${role}`);
+      load();
+    } catch { message.error('Role change rejected (last-owner / self-demotion guard?)'); load(); }
+  };
+  return (
+    <>
+      <KpiStrip items={[
+        { label: 'Members', value: overview.members, note: Object.entries(overview.members_by_role || {}).map(([r, n]) => `${n} ${r}`).join(' · ') },
+        { label: 'Invoices', value: overview.invoices, note: `${overview.review_queue} in review` },
+        { label: 'Collected', value: inr(overview.collected), color: '#35b37e', note: `${overview.payments} payments` },
+        { label: 'Outstanding', value: inr(overview.outstanding), note: `${overview.unmatched_transactions} unmatched credits` },
+      ]} />
+      {system.storage_warning && (
+        <Alert className="demo-alert" type="warning" showIcon message={system.storage_warning} />
+      )}
+      <Section title="Members & roles">
+        <Table rowKey="id" dataSource={members} scroll={{ x: 720 }} pagination={false}
+          columns={[
+            { title: 'User', render: (_, m) => <div><strong>{m.username}</strong>{m.is_self && <Text type="secondary"> (you)</Text>}<div><Text type="secondary">{m.email}</Text></div></div> },
+            { title: 'Role', render: (_, m) => (
+              <Select value={m.role} style={{ width: 150 }} disabled={m.is_self}
+                onChange={(role) => changeRole(m, role)}
+                options={['owner', 'accountant', 'viewer'].map((r) => ({ value: r, label: r }))} />
+            ) },
+            { title: 'Staff', dataIndex: 'is_staff', render: (v) => (v ? 'yes' : 'no') },
+            { title: 'Active', dataIndex: 'is_active', render: (v) => (v ? 'yes' : 'no') },
+            { title: 'Last login', dataIndex: 'last_login', render: (v) => (v ? new Date(v).toLocaleString('en-IN') : 'never') },
+          ]} />
+        <Text type="secondary">Role changes are audited. The last owner cannot be demoted and you cannot demote yourself. There are no delete actions here — financial records are never hard-deleted.</Text>
+      </Section>
+      <div className="split split-wide">
+        <Section title="Audit log">
+          <Table rowKey="id" dataSource={auditLogs} scroll={{ x: 640 }}
+            pagination={{ pageSize: 10, hideOnSinglePage: true }}
+            columns={[
+              { title: 'When', dataIndex: 'created_at', render: (v) => new Date(v).toLocaleString('en-IN') },
+              { title: 'Actor', dataIndex: 'actor' },
+              { title: 'Action', dataIndex: 'action', render: (v) => <span className="mono">{v}</span> },
+              { title: 'Detail', dataIndex: 'detail', ellipsis: true, render: (v) => <span className="mono">{JSON.stringify(v)}</span> },
+            ]} />
+        </Section>
+        <Section title="System">
+          <Descriptions column={1} size="small" items={[
+            { key: 'db', label: 'Database', children: system.database_engine },
+            { key: 'persist', label: 'Persistent storage', children: system.persistent_storage ? 'yes' : 'no — ephemeral demo disk' },
+            { key: 'debug', label: 'Debug mode', children: system.debug ? 'ON (dev only)' : 'off' },
+            { key: 'celery', label: 'Celery', children: system.celery_eager ? 'eager (in-process)' : 'worker/broker' },
+            { key: 'redis', label: 'Redis', children: system.redis_configured ? 'configured' : 'not configured' },
+            { key: 'ai', label: 'AI service', children: system.ai_service_configured ? 'configured' : 'local parser fallback' },
+            { key: 'wh', label: 'Payment webhook', children: system.webhook_configured ? 'secret configured' : 'not configured (endpoint refuses traffic)' },
+            { key: 'hosts', label: 'Allowed hosts', children: (system.allowed_hosts || []).join(', ') },
+          ]} />
+        </Section>
+      </div>
+    </>
   );
 }
 

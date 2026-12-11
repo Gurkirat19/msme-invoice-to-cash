@@ -9,7 +9,7 @@ test('no Ant Card component anywhere (card-free rule)', () => {
 });
 
 test('all product routes present', () => {
-  for (const route of ['invoices', 'extract', 'review', 'reconciliation', 'followups', 'buyers']) {
+  for (const route of ['invoices', 'extract', 'review', 'reconciliation', 'followups', 'buyers', 'admin']) {
     assert.ok(app.includes(`path="${route}"`), route);
   }
 });

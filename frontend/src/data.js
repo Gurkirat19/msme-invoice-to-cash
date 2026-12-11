@@ -2,6 +2,7 @@
 // is unreachable. Figures mirror the seeded demo organisation's shape.
 export const demo = {
   organization: 'Shree Ganesh Polymers',
+  currentUser: { username: 'owner@demo.in', email: 'owner@demo.in', role: 'owner', is_owner: true },
   dashboard: {
     organization: 'Shree Ganesh Polymers',
     outstanding: '1784200', overdue: '768500', dso_days: 104, review_queue: 1,

@@ -53,6 +53,7 @@ export async function loadWorkspace() {
     ]);
     return {
       organization: dashboard.organization,
+      currentUser: dashboard.current_user || null,
       dashboard,
       invoices: list(invoices),
       buyers: list(buyers),
@@ -80,4 +81,12 @@ export const actions = {
   importCsv: (csv) => req('/api/bank-transactions/import_csv/', { method: 'POST', body: JSON.stringify({ csv }) }),
   approveFollowup: (id) => req(`/api/followups/${id}/approve/`, { method: 'POST', body: '{}' }),
   draftFollowup: (invoiceId, level = 1) => req(`/api/invoices/${invoiceId}/draft_followup/`, { method: 'POST', body: JSON.stringify({ level }) }),
+};
+
+export const adminApi = {
+  overview: () => req('/api/admin/overview/'),
+  members: () => req('/api/admin/members/'),
+  setRole: (id, role) => req(`/api/admin/members/${id}/role/`, { method: 'PATCH', body: JSON.stringify({ role }) }),
+  auditLogs: () => req('/api/admin/audit-logs/?limit=100'),
+  system: () => req('/api/admin/system/'),
 };
