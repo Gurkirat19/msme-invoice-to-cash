@@ -1,0 +1,55 @@
+# LinkedIn post draft — MSME Invoice-to-Cash AI
+
+**Status: DRAFT. Do not post until (1) the app is live on Vercel,
+(2) live links below are filled in and verified, and (3) Gurkirat
+approves this exact text.**
+
+---
+
+₹8.1 lakh crore. That's how much Indian MSMEs have locked in delayed
+payments — invoices clearing in ~73 days against a 45-day legal mandate.
+Small businesses are financing their buyers for free.
+
+So I built Invoice-to-Cash AI to attack exactly that:
+
+🧾 Extract GST invoices with per-field confidence — uncertain ones go to
+a human review queue, never silently into the ledger
+🏦 Reconcile bank/UPI credits automatically, with idempotent webhooks so
+retries never double-apply a payment
+📊 Score buyer payment risk with named reasons, not a black box
+✉️ Draft escalating follow-ups with a LangGraph agent — human-approved,
+never auto-sent
+
+Under the hood: Django + DRF (JWT, RBAC, org scoping), a FastAPI +
+LangChain extraction service, an MCP server, Redis/Celery, React +
+Ant Design frontend on Vercel, API on Render, GitHub Actions CI.
+
+The part I'm proudest of: the eval harness. 16 gold invoices, 113 fields
+scored field-by-field, CI fails below 90%. It's at 100% on that set —
+small and self-authored, so that means "no regressions on known formats,"
+not magic. Every real failure becomes a new gold case.
+
+61 tests passing. Demo data is fictional; the problem is not.
+
+🔗 Live demo: <VERCEL_URL>
+💻 Code: <GITHUB_URL>
+Demo login: owner@demo.in / demo12345
+
+If you run a small business drowning in receivables — or you're hiring
+for Python / Backend / AI-ML roles — I'd love your feedback.
+
+#Python #Django #FastAPI #LangChain #AI #MachineLearning #MSME #Fintech
+#BuildInPublic #OpenToWork
+
+---
+
+## Notes for posting (delete before posting)
+
+- Replace `<VERCEL_URL>` and `<GITHUB_URL>`; click both logged-out to
+  verify. Warm up the Render backend first (free tier sleeps; first
+  request can take ~30–60s) so visitors don't hit a cold start.
+- Attach: dashboard screenshot (`docs/screenshots/dashboard.png`) or a
+  short screen recording of extract → review → reconcile.
+- Claims check: ₹8.1 lakh crore / 73 vs 45 days are sourced in the
+  README; eval 100% is caveated in-post; AWS is NOT claimed (IaC written,
+  not deployed); no user/revenue claims.
