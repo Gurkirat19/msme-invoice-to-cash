@@ -1,0 +1,32 @@
+# Render Blueprint — backend API only (split deploy).
+# Frontend deploys separately to Vercel (root directory: frontend/).
+# Import: Render dashboard -> New -> Blueprint -> pick this repo.
+# Deploy order: this backend first -> copy its URL into Vercel as
+# VITE_API_BASE_URL -> deploy frontend -> verify live.
+services:
+  - type: web
+    name: msme-invoice-to-cash
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile.web
+    healthCheckPath: /api/health/
+    autoDeploy: true
+    envVars:
+      - key: DJANGO_DEBUG
+        value: "0"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: WEBHOOK_SECRET
+        generateValue: true
+      - key: ALLOWED_HOSTS
+        value: ".onrender.com,localhost,127.0.0.1"
+      - key: CSRF_TRUSTED_ORIGINS
+        value: "https://*.onrender.com,https://*.vercel.app"
+      # CORS: defaults already allow this project's Vercel production +
+      # preview domains (msme-invoice-to-cash*.vercel.app) and localhost.
+      # After the Vercel domain is known, tighten by setting e.g.
+      # CORS_ALLOWED_ORIGINS=https://msme-invoice-to-cash.vercel.app and
+      # CORS_ALLOWED_ORIGIN_REGEX=^https://msme-invoice-to-cash\.vercel\.app$
+      # No REDIS_URL on the free demo: Celery runs eager, cache is locmem.
+      # No DATABASE_URL: SQLite on ephemeral disk, reseeded every boot
+      # (entrypoint migrate + seed_demo). Add both for persistent data.
